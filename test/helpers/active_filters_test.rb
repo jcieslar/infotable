@@ -51,6 +51,20 @@ class ActiveFiltersTest < ActionView::TestCase
     assert_equal [ "active, pending" ], texts({ "status" => { "value" => [ "active", "", "pending" ] } })
   end
 
+  test "select values show the labels of their options" do
+    calls = 0
+    table = build_table do
+      column :status, filterable: true, filter_type: :select, filter_options: [ [ "In use", "active" ], [ "Waiting", :pending ], "inactive" ]
+      column :age, filterable: true, filter_type: :select, filter_options: -> { calls += 1; [ [ "Thirty", 30 ] ] }
+    end
+
+    assert_equal [ "In use" ], chips({ "status" => { "value" => "active" } }, table: table).map { _1[:text] }
+    assert_equal [ "In use, Waiting, inactive, gone" ],
+      chips({ "status" => [ "active", "pending", "inactive", "gone" ] }, table: table).map { _1[:text] }
+    assert_equal 0, calls, "options are not loaded for a filter that is not used"
+    assert_equal [ "Thirty" ], chips({ "age" => { "value" => "30" } }, table: table).map { _1[:text] }
+  end
+
   test "chips carry the column name, type and label for removal" do
     chip = chips({ "age" => { "from" => "30" } }).first
     assert_equal({ name: "age", type: "number", label: "Age" }, chip.slice(:name, :type, :label))

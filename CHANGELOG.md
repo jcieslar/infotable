@@ -4,6 +4,7 @@
 
 ### Fixed
 - The app boots when something loads `ActionController::Base` before the autoloader is ready, e.g. another gem or an initializer (it failed with `uninitialized constant Infotable::ApplicationHelper`).
+- The chip of an active select filter shows the label of the chosen option instead of its value (`filter_options: [ [ "Yes", true ] ]` gives "Yes", not "true").
 
 ## 1.7.1
 
