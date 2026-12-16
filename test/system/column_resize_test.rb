@@ -44,6 +44,34 @@ class ColumnResizeTest < ApplicationSystemTestCase
     assert_equal "0", handles.first[:tabindex]
   end
 
+  def value(name) = handle(name)["aria-valuenow"].to_i
+
+  test "the handles tell the width of their column and its limits" do
+    handles = all("turbo-frame#users_table_content th[data-column-name] [data-resize-handle]", minimum: 1)
+    handles.each do |handle|
+      assert_equal %w[60 800], [ handle["aria-valuemin"], handle["aria-valuemax"] ]
+      assert_includes 60..800, handle["aria-valuenow"].to_i
+    end
+    before = width("company")
+    assert_equal before, value("company")
+
+    box = center("company")
+    mouse = page.driver.browser.mouse
+    mouse.move(x: box[0], y: box[1]).down
+    mouse.move(x: box[0] + 40, y: box[1], steps: 4)
+    assert_selector "th[data-column-name='company'] [data-resize-handle][aria-valuenow='#{before + 40}']"
+    mouse.up
+
+    page.execute_script("document.querySelector(\"th[data-column-name='company'] [data-resize-handle]\").focus()")
+    page.driver.browser.keyboard.type(:Left)
+    assert_selector "th[data-column-name='company'] [data-resize-handle][aria-valuenow='#{before + 30}']"
+    assert_equal before + 30, width("company")
+
+    box = center("company")
+    mouse.click(x: box[0], y: box[1], count: 2)
+    assert_selector "th[data-column-name='company'] [data-resize-handle][aria-valuenow='#{before}']"
+  end
+
   test "dragging the handle widens the column and its cells and remembers it" do
     before = width("name")
     drag("name", by: 80)

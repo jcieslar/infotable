@@ -114,6 +114,28 @@ class TablesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "show as a turbo stream replaces the frame with one that loads the requested state" do
+    state = { page: "2", search: %("><script>alert(1)</script>), filters: { age: { from: "30" } } }
+    [ [ path(**state), { "Accept" => "text/vnd.turbo-stream.html, text/html" } ], [ path("users_table", ".turbo_stream", **state), {} ] ].each do |url, headers|
+      get url, headers: headers
+
+      assert_response :success
+      assert_equal "text/vnd.turbo-stream.html", response.media_type
+      assert_not_includes response.body, "<script>"
+      stream = Nokogiri::HTML5.fragment(response.body).at_css("turbo-stream[action=replace][target=users_table_content]")
+      frame = Nokogiri::HTML5.fragment(stream.at_css("template").inner_html).at_css("turbo-frame#users_table_content")
+      src = URI.parse(frame["src"])
+      assert_equal "/infotable/tables/users_table", src.path
+      assert_equal state.deep_stringify_keys, Rack::Utils.parse_nested_query(src.query)
+      assert_includes frame["data-action"], "infotable--table#handleFrameLoad"
+    end
+  end
+
+  test "show as a turbo stream needs authorization too" do
+    get path("forbidden_table"), as: :turbo_stream
+    assert_response :forbidden
+  end
+
   test "export csv" do
     get path("users_table", "/export")
     assert_response :success

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The app boots when something loads `ActionController::Base` before the autoloader is ready, e.g. another gem or an initializer (it failed with `uninitialized constant Infotable::ApplicationHelper`).
+- The chip of an active select filter shows the label of the chosen option instead of its value (`filter_options: [ [ "Yes", true ] ]` gives "Yes", not "true").
+- `GET /tables/:table_name` requested as a Turbo Stream (`format: :turbo_stream`, or a form or link that accepts streams) replaces the table's frame with one that loads the requested state. It ended in a "Missing template" error.
+- No more "Table not found" warnings in the browser console on every page load and for a table without rows.
+- Column resize handles have `aria-valuenow`, `aria-valuemin` and `aria-valuemax` (the width in px), kept current while dragging, with the arrow keys and after a reset. Screen readers and axe require them on a separator that takes focus.
+- Address bar state goes through Turbo's own history. Turbo used to cache the filtered rows under the previous address, so Back could show them there, and it lost the order of the entries the table added.
+- A table that Turbo restores from its cache works again: the columns can be resized, "select all matching" is offered, and the next filter or page adds a history entry instead of replacing the restored one.
+- Rows that arrive after the user pressed Back no longer write the table's state into the address of the other page.
+
 ## 1.7.1
 
 ### Fixed

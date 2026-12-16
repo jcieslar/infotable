@@ -260,7 +260,7 @@ module Infotable
       chips = table_class.filterable_columns.filter_map do |column|
         params = filters[column[:name]]
         type = filter_type_for_column(column)
-        text = infotable_filter_chip_text(type, params)
+        text = infotable_filter_chip_text(type, params, labels: -> { infotable_filter_option_labels(table_class, column) })
         next if text.blank?
 
         { name: column[:name].to_s, type: type, label: column[:label].to_s, text: text }
@@ -270,14 +270,18 @@ module Infotable
       chips
     end
 
-    def infotable_filter_chip_text(type, params)
+    # labels: called only for a select filter with a chosen value, as the options may come from a query
+    def infotable_filter_chip_text(type, params, labels: -> { {} })
       case type
       when "select", "boolean"
         raw = params.is_a?(Hash) ? params[:value] : params
         values = Array(raw).flatten.reject { |v| v.is_a?(Hash) || v.blank? }.map(&:to_s)
         return if values.empty?
 
-        values.map { |v| type == "boolean" ? infotable_boolean_chip_text(v) : v }.join(", ")
+        return values.map { |v| infotable_boolean_chip_text(v) }.join(", ") if type == "boolean"
+
+        names = labels.call
+        values.map { |v| names.fetch(v, v) }.join(", ")
       else
         return unless params.is_a?(Hash)
 
@@ -357,6 +361,12 @@ module Infotable
 
       limit = column[:filter_options_limit] || Infotable.configuration.max_filter_options
       [ limit ? options.first(limit) : options, options.size ]
+    end
+
+    # { "value" => "label" } of a select filter's options
+    def infotable_filter_option_labels(table_class, column)
+      options, = infotable_filter_options(table_class, column)
+      options.select { |option| option.is_a?(Array) }.to_h { |label, value| [ value.to_s, label.to_s ] }
     end
 
     # Per-page choices for the selector: the table's own options plus the current limit
