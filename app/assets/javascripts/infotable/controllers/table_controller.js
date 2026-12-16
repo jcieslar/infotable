@@ -857,6 +857,7 @@ export default class extends Controller {
         cell.style.width = cell.style.maxWidth = cell.style.minWidth = `${width}px`
       }
     })
+    this.updateResizeValue(table.querySelector(`th[data-column-name="${escaped}"]`))
   }
 
   applyColumnWidths() {
@@ -880,16 +881,27 @@ export default class extends Controller {
       handle.setAttribute("role", "separator")
       handle.setAttribute("aria-orientation", "vertical")
       handle.setAttribute("aria-label", `${header.textContent.trim()}: ${this.resizeLabel()}`)
+      handle.setAttribute("aria-valuemin", this.constructor.MIN_COLUMN_WIDTH)
+      handle.setAttribute("aria-valuemax", this.constructor.MAX_COLUMN_WIDTH)
       handle.tabIndex = 0
       handle.className = "absolute top-0 bottom-0 right-0 w-2 cursor-col-resize touch-none select-none hover:bg-indigo-400/40 focus:bg-indigo-400/60 focus:outline-none"
 
       handle.addEventListener("pointerdown", event => this.startResize(event, header, handle))
       handle.addEventListener("keydown", event => this.resizeWithKeys(event, header))
+      // Other columns and the window change the width too
+      handle.addEventListener("focus", () => this.updateResizeValue(header))
       handle.addEventListener("dblclick", event => { event.stopPropagation(); this.resetColumnWidth(header) })
       handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation() })
 
       header.appendChild(handle)
+      this.updateResizeValue(header)
     })
+  }
+
+  // A separator that takes focus has to tell its position: the width in px, within the limits of resizing
+  updateResizeValue(header) {
+    header?.querySelector("[data-resize-handle]")
+      ?.setAttribute("aria-valuenow", this.clampColumnWidth(header.getBoundingClientRect().width))
   }
 
   resizeLabel() {

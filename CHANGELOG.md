@@ -7,6 +7,7 @@
 - The chip of an active select filter shows the label of the chosen option instead of its value (`filter_options: [ [ "Yes", true ] ]` gives "Yes", not "true").
 - `GET /tables/:table_name` requested as a Turbo Stream (`format: :turbo_stream`, or a form or link that accepts streams) replaces the table's frame with one that loads the requested state. It ended in a "Missing template" error.
 - No more "Table not found" warnings in the browser console on every page load and for a table without rows.
+- Column resize handles have `aria-valuenow`, `aria-valuemin` and `aria-valuemax` (the width in px), kept current while dragging, with the arrow keys and after a reset. Screen readers and axe require them on a separator that takes focus.
 
 ## 1.7.1
 
