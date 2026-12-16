@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The app boots when something loads `ActionController::Base` before the autoloader is ready, e.g. another gem or an initializer (it failed with `uninitialized constant Infotable::ApplicationHelper`).
+
 ## 1.7.1
 
 ### Fixed

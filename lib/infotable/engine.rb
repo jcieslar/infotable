@@ -6,6 +6,10 @@ module Infotable
   class Engine < ::Rails::Engine
     isolate_namespace Infotable
 
+    # The helpers go into ActionController::Base, which can be loaded while the app is still booting
+    # (by another gem or an initializer). Only the "once" autoloader is ready that early.
+    config.autoload_once_paths << root.join("app/helpers").to_s
+
     # Rails already adds the engine's app/assets/* directories to the asset path;
     # only the precompile list is needed. Skipped for apps without an asset pipeline.
     initializer "infotable.assets" do |app|
