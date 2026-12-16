@@ -192,9 +192,18 @@ export default class extends Controller {
       return
     }
 
+    if (this.leavingPage()) return
+
     // The first change on a fresh page replaces the entry, later ones add entries for Back
     this.changeAddress(next, { add: this.urlStateStarted })
     this.urlStateStarted = true
+  }
+
+  // The address already belongs to another page (Back, or a link whose page is about to render), while this one
+  // is still on screen. Rows that arrive now must not change it.
+  leavingPage() {
+    const visit = window.Turbo?.session?.navigator?.currentVisit
+    return Boolean(visit && visit.state === "started" && visit.historyChanged)
   }
 
   // Through Turbo's own history, which numbers the entries and keeps the scroll position of each. The page on

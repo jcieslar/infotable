@@ -10,6 +10,7 @@
 - Column resize handles have `aria-valuenow`, `aria-valuemin` and `aria-valuemax` (the width in px), kept current while dragging, with the arrow keys and after a reset. Screen readers and axe require them on a separator that takes focus.
 - Address bar state goes through Turbo's own history. Turbo used to cache the filtered rows under the previous address, so Back could show them there, and it lost the order of the entries the table added.
 - A table that Turbo restores from its cache works again: the columns can be resized, "select all matching" is offered, and the next filter or page adds a history entry instead of replacing the restored one.
+- Rows that arrive after the user pressed Back no longer write the table's state into the address of the other page.
 
 ## 1.7.1
 

@@ -167,6 +167,31 @@ class UrlStateTest < ApplicationSystemTestCase
     assert_state("users_table", "search", "carol")
   end
 
+  test "rows that arrive after the user went Back leave the address alone" do
+    visit "/products"
+    assert_selector "turbo-frame#products_table_content"
+    click_link "Users", match: :first
+    wait_for_table("users_table")
+
+    # The rows arrive first, while the page the user went back to is still loading
+    page.execute_script(<<~JS)
+      Turbo.cache.clear()
+      addEventListener("turbo:before-fetch-request", event => {
+        event.preventDefault()
+        setTimeout(() => event.detail.resume(), event.target.id === "users_table_content" ? 300 : 1500)
+      })
+      addEventListener("turbo:frame-load", event => { window.loadedOn = location.href })
+      document.getElementById("users_table_content").src += "?search=carol"
+      history.back()
+    JS
+    page.document.synchronize { page.evaluate_script("window.loadedOn") || raise(Capybara::ExpectationNotMet, "the rows have not arrived") }
+    assert_equal "/products", URI.parse(page.evaluate_script("window.loadedOn")).path
+
+    assert_selector "turbo-frame#products_table_content"
+    assert_equal "/products", URI.parse(current_url).request_uri
+    assert_no_selector "turbo-frame#users_table_content"
+  end
+
   test "garbage in the URL does not break the page" do
     [ "users_table=oops", "users_table[page]=abc&users_table[filters]=1&users_table[sort_column][]=x",
       "users_table[filters][age][from]=NaN&users_table[per_page]=99999999999" ].each do |garbage|
