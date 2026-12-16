@@ -6,6 +6,7 @@
 - The app boots when something loads `ActionController::Base` before the autoloader is ready, e.g. another gem or an initializer (it failed with `uninitialized constant Infotable::ApplicationHelper`).
 - The chip of an active select filter shows the label of the chosen option instead of its value (`filter_options: [ [ "Yes", true ] ]` gives "Yes", not "true").
 - `GET /tables/:table_name` requested as a Turbo Stream (`format: :turbo_stream`, or a form or link that accepts streams) replaces the table's frame with one that loads the requested state. It ended in a "Missing template" error.
+- No more "Table not found" warnings in the browser console on every page load and for a table without rows.
 
 ## 1.7.1
 

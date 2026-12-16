@@ -635,10 +635,8 @@ export default class extends Controller {
         }
       }
 
-      if (!table) {
-        console.warn(`Table not found for: ${tableName}`)
-        return
-      }
+      // Nothing to do before the first rows load and when there are none
+      if (!table) return
 
       const headers = table.querySelectorAll("thead th[data-column-name]")
 
@@ -989,10 +987,7 @@ export default class extends Controller {
         }
       }
 
-      if (!table) {
-        console.warn(`Table not found for pinning: ${tableName}`)
-        return
-      }
+      if (!table) return
 
       let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
 
