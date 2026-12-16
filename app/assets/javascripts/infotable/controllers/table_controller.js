@@ -24,6 +24,8 @@ export default class extends Controller {
   }
 
   connect() {
+    this.adoptCachedPage()
+
     // Apply column order from localStorage first (must be before visibility)
     this.applyColumnOrder()
 
@@ -57,6 +59,16 @@ export default class extends Controller {
     document.addEventListener("infotable:apply-columns", this.boundApplyColumns)
     document.addEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.addEventListener("infotable:filters-changed", this.boundUpdateExportLink)
+  }
+
+  // Turbo's cache brings the page back with its rows, so no frame load follows. The resize handles in
+  // it are copies without listeners (connect adds new ones), and the next change is not the first one.
+  adoptCachedPage() {
+    const frame = document.getElementById(`${this.nameValue}_content`)
+    if (!frame?.hasAttribute("complete")) return
+
+    frame.querySelectorAll("[data-resize-handle]").forEach(handle => handle.remove())
+    this.handleFrameLoad({ target: frame })
   }
 
   disconnect() {
@@ -181,13 +193,23 @@ export default class extends Controller {
     }
 
     // The first change on a fresh page replaces the entry, later ones add entries for Back
-    const state = { turbo: { restorationIdentifier: (crypto.randomUUID?.() ?? `infotable-${Date.now()}-${Math.random().toString(36).slice(2)}`) } }
-    if (this.urlStateStarted) {
-      window.history.pushState(state, "", next)
-    } else {
-      window.history.replaceState(window.history.state, "", next)
-    }
+    this.changeAddress(next, { add: this.urlStateStarted })
     this.urlStateStarted = true
+  }
+
+  // Through Turbo's own history, which numbers the entries and keeps the scroll position of each. The page on
+  // screen now belongs to the new address: without telling Turbo it would cache these rows under the old one.
+  // A page that came from the cache is still in it, not a copy, so its old address would show these rows too.
+  changeAddress(url, { add }) {
+    const session = window.Turbo?.session
+    if (!session?.history) {
+      add ? window.history.pushState({}, "", url) : window.history.replaceState(window.history.state, "", url)
+      return
+    }
+
+    add ? session.history.push(url) : session.history.replace(url, session.history.restorationIdentifier)
+    session.view.lastRenderedLocation = url
+    session.cache.clear()
   }
 
   applyUrlStateToControls() {
