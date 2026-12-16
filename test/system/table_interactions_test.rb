@@ -159,4 +159,20 @@ class TableInteractionsTest < ApplicationSystemTestCase
     assert_equal %w[email name], columns.first(2)
     assert_not_includes columns, "id"
   end
+
+  test "a turbo stream of the table loads the requested rows into a working frame" do
+    visit "/users"
+    wait_for_table("users_table")
+
+    page.execute_script(<<~JS)
+      fetch("/infotable/tables/users_table?search=carol", { headers: { Accept: "text/vnd.turbo-stream.html" } })
+        .then(response => response.text()).then(html => Turbo.renderStreamMessage(html))
+    JS
+    assert_selector "turbo-frame#users_table_content tbody tr", count: 1
+    assert_selector "turbo-frame#users_table_content [data-resize-handle]", minimum: 1, visible: :all
+
+    find("turbo-frame#users_table_content th a", text: "Name", exact_text: true).click
+    assert_selector "th a[aria-sort='ascending']"
+    assert_selector "turbo-frame#users_table_content tbody tr", count: 1
+  end
 end

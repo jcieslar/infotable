@@ -12,8 +12,21 @@ module Infotable
     before_action :set_params
 
     def show
-      process_table_request
-      render_table_frame
+      respond_to do |format|
+        format.html {
+          process_table_request
+          render_table_frame
+        }
+        format.turbo_stream {
+          # A fresh frame that loads the same state, so the page handles it like any other frame load
+          query = request.query_parameters.except("format").to_query
+          render turbo_stream: turbo_stream.replace(
+            "#{params[:table_name]}_content",
+            partial: "infotable/tables/frame",
+            locals: { table_name: params[:table_name], src: [ table_path(params[:table_name]), query.presence ].compact.join("?") }
+          )
+        }
+      end
     end
 
     def data
@@ -245,14 +258,7 @@ module Infotable
     end
 
     def render_table_frame
-      respond_to do |format|
-        format.html { render "infotable/tables/show" }
-        format.turbo_stream {
-          # For turbo-stream requests, render the show template
-          # Turbo will extract the frame content
-          render "infotable/tables/show"
-        }
-      end
+      render "infotable/tables/show"
     end
 
     # Normalize sort direction to always be a string ('asc' or 'desc')
