@@ -53,6 +53,10 @@ class AuthorStatsTable < Infotable::Base
   column :posts_n, type: :integer, sortable: true, filterable: true, virtual: true, virtual_sql: "COUNT(posts.id)"
 end
 
+class RankedAuthorStatsTable < AuthorStatsTable
+  query { Author.left_joins(:posts).group("authors.id").select("authors.*, COUNT(posts.id) AS posts_n").order("posts_n DESC") }
+end
+
 class CountlessTable < Infotable::Base
   query { User.all }
   countless
@@ -223,6 +227,45 @@ class LatestPostsTable < Infotable::Base
   query { Post.includes(:author).order(id: :desc).limit(2) }
   column :title
   column :author, value: ->(post) { post.author.name }
+end
+
+# A LIMIT next to a join: column SQL names the joined table (sql:, sort_sql:, a footer total)
+class LatestAuthoredPostsTable < Infotable::Base
+  query { Post.joins(:author).order(id: :desc).limit(3) }
+  per_page 2
+  checkbox_column
+  column :title, searchable: true
+  column :author, sql: "authors.name", filterable: true, searchable: true, value: ->(post) { post.author.name }
+  column :author_id, type: :integer, sortable: true, sort_sql: "authors.name"
+  column :followers, type: :integer, sql: "authors.followers_count", aggregate: :sum, value: ->(post) { post.author.followers_count }
+end
+
+class LatestEagerPostsTable < Infotable::Base
+  query { Post.eager_load(:author).order(id: :desc).limit(2) }
+  column :title
+  column :author, sql: "authors.name", sortable: true, filterable: true, value: ->(post) { post.author.name }
+end
+
+# A LIMIT on a grouped query: the aggregate (virtual_sql:) filters, sorts and totals inside its rows
+class TopAuthorsTable < Infotable::Base
+  query { Author.left_joins(:posts).group("authors.id").select("authors.*, COUNT(posts.id) AS posts_n").order("posts_n DESC").limit(3) }
+  per_page 2
+  checkbox_column
+  column :name, sortable: true
+  column :posts_n, type: :integer, sortable: true, filterable: true, virtual: true, virtual_sql: "COUNT(posts.id)", aggregate: :sum
+end
+
+# Grouped by another column than the primary key: a row is a category, not a post
+class TopCategoriesTable < Infotable::Base
+  query { Post.group(:category).select("posts.category, COUNT(*) AS posts_n").order("posts_n DESC").limit(2) }
+  column :category, sortable: true
+  column :posts_n, type: :integer, virtual: true
+end
+
+# The query's own ORDER BY with a sort of the table's
+class OrderedUsersTable < Infotable::Base
+  query { User.order(age: :desc) }
+  column :name, sortable: true
 end
 
 # balance is numeric(8,2): PostgreSQL refuses 10^6 and more (SQLite stores any number)
