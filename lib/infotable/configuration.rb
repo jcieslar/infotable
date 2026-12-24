@@ -16,13 +16,15 @@ module Infotable
                   :max_filter_options,
                   :url_state,
                   :max_select_all
+    attr_reader :themes # themes added with register_theme, by name (built-ins: Infotable::Themes::BUILT_IN)
 
     def initialize
       @default_per_page = 25
       @per_page_options = [ 10, 25, 50, 100 ]
       @drawer_position = :right # :left or :right
       @drawer_width = "26rem"
-      @theme = :default # no effect yet (kept so existing initializers keep working)
+      @theme = :default # :default, :compact, :comfortable or a registered theme; a table's own `theme` wins
+      @themes = {}
       @turbo_enabled = true # no effect yet
       @pagination_gem = :pagy # no effect yet; Pagy is the only backend
       @table_min_height = "400px"
@@ -34,6 +36,13 @@ module Infotable
       @max_select_all = 4000 # "select all matching" collects at most this many ids (nil = no limit). Rack accepts 4096 params per request, and every id is sent as ids[]
       @max_filter_options = 500 # select filters render at most this many <option>s (nil = no limit)
       @parent_controller = "ActionController::Base" # Set to "ApplicationController" to inherit host auth/filters
+    end
+
+    # A theme made from `base` with some slots replaced, usable as `config.theme = name` or `theme name`:
+    #   config.register_theme :brand, base: :compact, th: "text-xs font-bold uppercase text-brand-700"
+    # Tailwind only generates classes it finds in your sources, so write them out in full.
+    def register_theme(name, base: :default, **slot_overrides)
+      @themes[name.to_sym] = Infotable::Themes.fetch(base).merge(slot_overrides).with(name: name)
     end
   end
 

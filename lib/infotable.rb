@@ -13,6 +13,8 @@ module Infotable
   autoload :SearchProcessor, "infotable/search_processor"
   autoload :Sql, "infotable/sql"
   autoload :TableResolver, "infotable/table_resolver"
+  autoload :Theme, "infotable/themes"
+  autoload :Themes, "infotable/themes"
 
   # Formatters
   module Formatters
@@ -59,6 +61,7 @@ module Infotable
     [
       root.join("app/views/infotable/**/*.{erb,html,rb}").to_s,
       root.join("lib/infotable/formatters/**/*.rb").to_s,
+      root.join("lib/infotable/themes.rb").to_s,
       root.join("app/assets/javascripts/infotable/**/*.js").to_s
     ]
   end
