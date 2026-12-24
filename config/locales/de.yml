@@ -132,6 +132,9 @@ de:
       max: "Max"
       count: "Anzahl"
 
+    scopes:
+      label: "Ansichten"
+
     search:
       placeholder: "Suchen..."
       label: "Tabelle durchsuchen"

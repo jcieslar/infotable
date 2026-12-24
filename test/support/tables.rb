@@ -142,3 +142,26 @@ class GuardedTotalsTable < Infotable::Base
   authorize { |controller| controller.params[:let_me_in] == "1" }
   column :salary, type: :decimal, aggregate: :sum
 end
+
+# Scope tabs: Alice is active (Acme), Bob inactive (Globex), Carol pending (no company)
+class ScopedUsersTable < Infotable::Base
+  query { User.all }
+  per_page 1
+  default_sort :name
+  checkbox_column
+  scope :all
+  scope :active, default: true do |query| query.where(status: "active") end
+  scope :others, label: "Not active" do |query| query.where.not(status: "active") end
+  scope :company do |query, controller| query.where(company: controller.params[:company_of_user]) end
+  column :name, sortable: true, searchable: true, editable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[active inactive pending]
+  column :salary, type: :decimal, aggregate: :sum
+end
+
+class CountlessScopedTable < ScopedUsersTable
+  countless
+end
+
+class UncountedScopedTable < ScopedUsersTable
+  scope_counts false
+end

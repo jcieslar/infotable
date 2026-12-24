@@ -132,6 +132,9 @@ fr:
       max: "Max"
       count: "Nombre"
 
+    scopes:
+      label: "Vues"
+
     search:
       placeholder: "Rechercher..."
       label: "Rechercher dans le tableau"

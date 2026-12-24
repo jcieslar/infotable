@@ -132,6 +132,9 @@ es:
       max: "Máx"
       count: "Recuento"
 
+    scopes:
+      label: "Vistas"
+
     search:
       placeholder: "Buscar..."
       label: "Buscar en la tabla"

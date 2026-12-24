@@ -745,7 +745,7 @@ export default class extends Controller {
     currentUrl.searchParams.forEach((value, key) => {
       if (key.startsWith('filters[')) {
         params.set(key, value)
-      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search') {
+      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search' || key === 'scope') {
         params.set(key, value)
       }
     })

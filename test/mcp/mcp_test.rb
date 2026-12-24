@@ -71,6 +71,13 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/column :price,.*?aggregate: :sum\n/m, code)
   end
 
+  test "describe_dsl and list_tables cover scope tabs" do
+    assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "scope"
+    users = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "UsersTable" }
+    assert_equal %w[all active inactive pending], users["scopes"]
+    assert_not payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].any? { _1["param"] == "scopes" } # Post has no enum
+  end
+
   test "describe_dsl, list_tables, table_options and generate_table cover editing" do
     dsl = payload(call(Infotable::Mcp::DescribeDsl))
     assert_includes dsl["column_options"], "editable"

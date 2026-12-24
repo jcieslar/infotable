@@ -15,6 +15,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
 - ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
+- 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
@@ -390,9 +391,30 @@ Filter types are inferred from the column type or set with `filter_type:`.
 
 Filters, search and sort survive pagination, per-page changes and CSV export.
 
+#### Scope tabs
+
+Tabs above the rows, each a named narrowing of the query (like "All / Active / Archived"):
+
+```ruby
+scope :all                                                   # no block: every row
+scope :active, label: "Active", default: true do |query|
+  query.where(active: true)
+end
+scope :mine do |query, controller|                           # the block also gets the controller
+  query.where(owner: controller.current_user)
+end
+scope_counts false                                           # tabs without row counts
+```
+
+- The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
+- Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
+- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total). Turn them off with `scope_counts false`; `countless` tables never count.
+- Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
+- Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
+
 #### Table state in the URL
 
-Search, filters, sort, page and page size are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
+Search, filters, sort, page, page size and scope tab are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
 
 #### Column widths, colors, small screens
 
@@ -601,6 +623,7 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `row` | Each `<tr>`: rules, hover, stripes |
 | `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
 | `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
+| `scope_bar`, `scope_tab`, `scope_tab_active`, `scope_count` | The [scope tabs](#scope-tabs): the bar, a tab, the current tab, the row count in a tab |
 | `footer`, `footer_label` | Footer total cells (an opaque background: the footer sticks over the rows) and the "Sum" / "Avg" label of a total |
 | `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
 | `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |

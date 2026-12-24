@@ -132,6 +132,9 @@ en:
       max: "Max"
       count: "Count"
 
+    scopes:
+      label: "Views"
+
     search:
       placeholder: "Search..."
       label: "Search table"

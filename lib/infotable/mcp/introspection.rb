@@ -39,6 +39,7 @@ module Infotable
           row_click: table.row_click?,
           editable: table.editable_columns.map { _1[:name] },
           aggregates: table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] },
+          scopes: table.scopes.map(&:name),
           edit_mode: table.edit_mode_value,
           infinite_scroll: table.infinite_scroll_enabled?,
           countless: table.countless?,
@@ -57,7 +58,8 @@ module Infotable
           toolbar_modes: %i[header rail],
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
                              toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions authorize export_columns
-                             table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update],
+                             table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
+                             scope scope_counts],
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
@@ -96,10 +98,11 @@ module Infotable
             { param: "infinite_scroll", ask: "Infinite scroll instead of pages?", default: false },
             { param: "editable", ask: "Which columns can users edit in the table?", choices: columns - [ model.primary_key ], default: "none" },
             { param: "edit_mode", ask: "Edit in the cell (inline), in a form per row (modal), or both?", choices: Infotable::Base::EDIT_MODES.map(&:to_s), default: "inline" },
+            ({ param: "scopes", ask: "Tabs above the rows, one per value of an enum?", choices: enums, default: "none" } if enums.any?),
             { param: "aggregate", ask: "Footer totals over all rows? column:function (#{Infotable::Base::AGGREGATES.join(', ')})", choices: numeric, default: "none" },
             { param: "countless", ask: "Skip the total count (tables over ~1M rows)?", default: false },
             { param: "authorize", ask: "Who may see the table? A Ruby expression over `controller`", default: "controller.current_user.present?" }
-          ]
+          ].compact
         }
       end
     end

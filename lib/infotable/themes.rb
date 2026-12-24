@@ -25,6 +25,7 @@ module Infotable
       container header_bar title subtitle search button
       table thead th th_bg header_padding
       row td cell_padding text_size pinned_cell footer footer_label
+      scope_bar scope_tab scope_tab_active scope_count
       pagination pagination_text pagination_select page_link page_current page_nav page_nav_disabled
       editable_cell cell_editor editor_error row_edit_button
       dialog dialog_title form_label form_input button_primary
@@ -69,6 +70,10 @@ module Infotable
         pinned_cell: "!bg-white group-hover:!bg-gray-50",
         footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-gray-200",
         footer_label: "block text-[11px]/4 font-medium uppercase tracking-wide text-gray-400",
+        scope_bar: "gap-1 px-4 sm:px-6 border-b border-gray-200 bg-white",
+        scope_tab: "-mb-px border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700 focus:outline-none focus-visible:bg-indigo-50 transition-colors",
+        scope_tab_active: "-mb-px border-b-2 border-indigo-600 px-3 py-2.5 text-sm font-semibold text-indigo-600 focus:outline-none focus-visible:bg-indigo-50",
+        scope_count: "rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium tabular-nums text-gray-600 group-aria-[current=true]:bg-indigo-50 group-aria-[current=true]:text-indigo-700",
         pagination: "border-t border-gray-200 bg-white px-4 sm:px-6 py-4",
         pagination_text: "text-sm text-gray-700",
         pagination_select: "text-sm text-gray-700 border border-gray-300 rounded-lg px-2 py-1 bg-white hover:border-gray-400 transition-colors",
@@ -107,6 +112,10 @@ module Infotable
         pinned_cell: "!bg-white group-hover:!bg-gray-50",
         footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gray-400",
         footer_label: "mr-1 text-[10px]/4 font-semibold uppercase tracking-wider text-gray-400",
+        scope_bar: "gap-0.5 px-3 border-b border-gray-200 bg-white",
+        scope_tab: "-mb-px border-b-2 border-transparent px-2 py-1 text-xs font-medium text-gray-500 hover:text-gray-900 focus:outline-none focus-visible:bg-gray-100",
+        scope_tab_active: "-mb-px border-b-2 border-gray-800 px-2 py-1 text-xs font-semibold text-gray-900 focus:outline-none focus-visible:bg-gray-100",
+        scope_count: "rounded bg-gray-100 px-1 text-[10px]/4 font-semibold tabular-nums text-gray-500 group-aria-[current=true]:bg-gray-800 group-aria-[current=true]:text-white",
         pagination: "border-t border-gray-200 bg-white px-3 py-1.5",
         pagination_text: "text-xs text-gray-600",
         pagination_select: "text-xs text-gray-700 border border-gray-300 rounded-md px-1.5 py-0.5 bg-white hover:border-gray-400",
@@ -146,6 +155,10 @@ module Infotable
         pinned_cell: "!bg-white group-even:!bg-gray-50 group-hover:!bg-indigo-50",
         footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-gray-300",
         footer_label: "block text-xs/5 font-semibold uppercase tracking-wide text-gray-500",
+        scope_bar: "gap-2 px-5 border-b border-gray-200 bg-white",
+        scope_tab: "-mb-px border-b-2 border-transparent px-4 py-3.5 text-base font-medium text-gray-600 hover:border-gray-300 hover:text-gray-900 focus:outline-none focus-visible:bg-indigo-50 transition-colors",
+        scope_tab_active: "-mb-px border-b-[3px] border-indigo-600 px-4 py-3.5 text-base font-semibold text-gray-900 focus:outline-none focus-visible:bg-indigo-50",
+        scope_count: "rounded-full bg-gray-100 px-2.5 py-0.5 text-sm font-medium tabular-nums text-gray-700 group-aria-[current=true]:bg-indigo-600 group-aria-[current=true]:text-white",
         pagination: "border-t border-gray-200 bg-white px-5 py-5",
         pagination_text: "text-base text-gray-700",
         pagination_select: "text-base text-gray-800 border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:border-gray-400 transition-colors",

@@ -233,7 +233,7 @@ module Infotable
       editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
     end
 
-    INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters].freeze
+    INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters scope].freeze
 
     # Table state carried by the host page's own URL as `?users_table[search]=x&users_table[page]=2`
     # (written by the table controller). Only known keys and plain values survive; the data
@@ -257,7 +257,8 @@ module Infotable
         sort_direction: scalar_request_param(:sort_direction),
         sort: scalar_request_param(:sort),
         page: scalar_request_param(:page),
-        per_page: scalar_request_param(:per_page)
+        per_page: scalar_request_param(:per_page),
+        scope: scalar_request_param(:scope)
       }
       base_params[:search] = params[:search] if params[:search].is_a?(String) && params[:search].present?
       base_params[:filters] = params[:filters].to_unsafe_h if params[:filters].respond_to?(:to_unsafe_h) && params[:filters].present?

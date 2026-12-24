@@ -18,6 +18,12 @@ class <%= table_class_name %> < Infotable::Base
   #   column :<%= association %>, sql: "<%= association.to_s.pluralize %>.name", includes: :<%= association %>, value: ->(record) { record.<%= association %>&.name }
 <% end -%>
 <% end -%>
+<% if scope_lines.any? -%>
+
+<% scope_lines.each do |line| -%>
+  <%= line %>
+<% end -%>
+<% end -%>
 
   per_page <%= options[:per_page] %>
 <% if default_sort_line %>

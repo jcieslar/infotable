@@ -132,6 +132,9 @@ el:
       max: "Μέγ."
       count: "Πλήθος"
 
+    scopes:
+      label: "Προβολές"
+
     search:
       placeholder: "Αναζήτηση..."
       label: "Αναζήτηση στον πίνακα"

@@ -20,6 +20,7 @@ module Infotable
       class_option :authorize, type: :string, desc: "Ruby expression over `controller` that decides who sees the table"
       class_option :editable, type: :array, default: [], desc: "Columns users can edit in the table"
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
+      class_option :scopes, type: :string, desc: "An enum column: a scope tab for each of its values, plus All"
       class_option :aggregate, type: :array, default: [], desc: "Footer totals as column:function (#{Infotable::Base::AGGREGATES.join(', ')}), e.g. price:sum"
 
       # Attributes that must never end up in a table by accident
@@ -99,6 +100,17 @@ module Infotable
             say_status :skip, "--aggregate #{pair}: use column:function with one of #{Infotable::Base::AGGREGATES.join(', ')}", :yellow
           end
         end
+      end
+
+      # --scopes=status: `scope :all` and a tab per value of the enum
+      def scope_lines
+        column = options[:scopes].to_s
+        return [] if column.empty?
+
+        values = @model.respond_to?(:defined_enums) ? @model.defined_enums[column]&.keys : nil
+        return say_status(:skip, "--scopes #{column}: not an enum of #{class_name}", :yellow) && [] unless values
+
+        [ "scope :all", *values.map { "scope #{_1.to_sym.inspect} do |query| query.where(#{column}: #{_1.inspect}) end" } ]
       end
 
       # belongs_to associations become commented hints: they need a join the app has to choose

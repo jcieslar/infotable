@@ -131,6 +131,27 @@ class TableGeneratorTest < Rails::Generators::TestCase
     Object.send(:remove_const, :EnumUser) if Object.const_defined?(:EnumUser)
   end
 
+  test "--scopes=<enum> adds a tab per value, and skips a column that is not an enum" do
+    model = Class.new(ApplicationRecord) do
+      self.table_name = "users"
+      enum :status, { active: "active", inactive: "inactive", pending: "pending" }, default: "active"
+      def self.name = "ScopedEnumUser"
+    end
+    Object.const_set(:ScopedEnumUser, model)
+    run_generator %w[ScopedEnumUser --only=name status --scopes=status]
+    table = load_table(generated("app/infotable/scoped_enum_users_table.rb"), "GeneratedScopedTable")
+
+    assert_equal %i[all active inactive pending], table.scopes.map(&:name)
+    assert_equal User.where(status: "pending").to_a, table.scope_for("pending").apply(model.all, nil).map { User.find(_1.id) }
+    assert_match(/^\n  scope :all\n  scope :active do \|query\| query.where\(status: "active"\) end\n/, generated("app/infotable/scoped_enum_users_table.rb"))
+
+    prepare_destination
+    run_generator %w[ScopedEnumUser --scopes=name]
+    assert_no_match(/scope :/, generated("app/infotable/scoped_enum_users_table.rb"))
+  ensure
+    Object.send(:remove_const, :ScopedEnumUser) if Object.const_defined?(:ScopedEnumUser)
+  end
+
   test "namespaced models go into a matching folder and module" do
     module_name = "GenSpace"
     Object.const_set(module_name, Module.new)

@@ -132,6 +132,9 @@ it:
       max: "Max"
       count: "Conteggio"
 
+    scopes:
+      label: "Viste"
+
     search:
       placeholder: "Cerca..."
       label: "Cerca nella tabella"

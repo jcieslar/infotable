@@ -131,6 +131,7 @@ module Infotable
       @sort_direction = @sorts.first ? @sorts.first.last : normalize_sort_direction(scalar_param(:sort_direction))
       @filters = params[:filters].respond_to?(:to_unsafe_h) ? params[:filters] : {}
       @search = scalar_param(:search).to_s.strip.presence
+      @scope = @table_class.scope_for(scalar_param(:scope))
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
@@ -152,9 +153,10 @@ module Infotable
       end
     end
 
-    # Base query + filters + sorting, shared by show/data and export
-    def build_query
+    # Base query + scope + filters + search + sorting, shared by show/data, ids, footer and export
+    def build_query(scope = @scope)
       query = @table_class.base_query(self)
+      query = scope.apply(query, self) if scope
 
       if @filters.present?
         query = Infotable::FilterProcessor.new(query, @table_class, @filters).apply
@@ -243,6 +245,7 @@ module Infotable
 
     def render_table_frame
       @aggregates = @table_class.aggregate_values(@query) if @records.any? && @table_class.aggregate_columns.any?
+      @scope_counts = scope_counts if @table_class.scopes.any? && @table_class.scope_counts?
       respond_to do |format|
         format.html { render "infotable/tables/show" }
         format.turbo_stream {
@@ -250,6 +253,14 @@ module Infotable
           # Turbo will extract the frame content
           render "infotable/tables/show"
         }
+      end
+    end
+
+    # Rows in each scope tab under the current filters and search; the current scope's is the page total
+    def scope_counts
+      @table_class.scopes.to_h do |scope|
+        count = scope == @scope && @pagy.count ? @pagy.count : build_query(scope).count(:all)
+        [ scope.name, count.is_a?(Hash) ? count.size : count ] # a grouped query counts its groups
       end
     end
 

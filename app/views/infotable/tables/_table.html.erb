@@ -33,6 +33,7 @@
   }
   export_params[:filters] = initial_state[:filters] if initial_state[:filters].present?
   export_params[:search] = initial_state[:search] if initial_state[:search].present?
+  export_params[:scope] = initial_state[:scope] if initial_state[:scope].present?
   export_url = Infotable::Engine.routes.url_helpers.table_export_path(export_params.compact)
 %>
 <% editing = table_class.inline_editing? || table_class.modal_editing? %>

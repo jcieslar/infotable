@@ -10,6 +10,13 @@ module Infotable
     # `aggregate:` functions of a footer cell, computed in SQL over every row the table matches
     AGGREGATES = %i[sum avg min max count].freeze
 
+    # A tab above the rows (`scope`): a named narrowing of the table's query. No block: every row.
+    Scope = Data.define(:name, :label, :block) do
+      def apply(query, controller)
+        block ? block.call(query, controller) : query
+      end
+    end
+
     class << self
       attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
 
@@ -76,6 +83,7 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
+        %i[@scope_list @default_scope_name @scope_counts_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
@@ -120,6 +128,39 @@ module Infotable
 
       def countless?
         @countless_setting ? true : false
+      end
+
+      # Tabs above the rows, each a narrowing of the query; search and filters apply inside the chosen
+      # one. The block gets the query and the controller; without a block the tab shows every row.
+      # The first scope is the default unless one says `default: true`. The URL carries ?scope=name.
+      #   scope :all
+      #   scope :active, label: "Active", default: true do |query| query.where(active: true) end
+      #   scope :mine do |query, controller| query.where(owner: controller.current_user) end
+      def scope(name, label: nil, default: false, &block)
+        name = name.to_sym
+        raise ArgumentError, "scope :#{name} is defined twice in #{self.name || 'the table'}" if scopes.any? { _1.name == name }
+        raise ArgumentError, "scope :#{name}: :#{@default_scope_name} is already the default scope" if default && @default_scope_name
+
+        @scope_list = [ *scopes, Scope.new(name: name, label: label || name.to_s.humanize, block: block) ].freeze
+        @default_scope_name = name if default
+      end
+
+      def scopes
+        @scope_list || []
+      end
+
+      # The scope a request names (unknown or blank: the default scope); nil when there are no scopes
+      def scope_for(name)
+        scopes.find { _1.name.to_s == name.to_s } || scopes.find { _1.name == @default_scope_name } || scopes.first
+      end
+
+      # Row counts on the scope tabs (one COUNT per scope); off with `scope_counts false` or `countless`
+      def scope_counts(enabled = true)
+        @scope_counts_setting = enabled
+      end
+
+      def scope_counts?
+        @scope_counts_setting != false && !countless?
       end
 
       # Row checkboxes without bulk actions (e.g. to read the selection from your own JS)

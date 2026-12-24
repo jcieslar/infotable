@@ -132,6 +132,9 @@ pl:
       max: "Maks"
       count: "Liczba"
 
+    scopes:
+      label: "Widoki"
+
     search:
       placeholder: "Szukaj..."
       label: "Szukaj w tabeli"
