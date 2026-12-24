@@ -9,6 +9,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ✨ **Server-side operations** - Filtering, sorting, searching, pagination all on the backend
 - ⚡ **No page reloads** - Built with Hotwire (Turbo + Stimulus)
 - 🎨 **Pure Tailwind CSS** - Beautiful, modern UI using only Tailwind utility classes (no custom CSS!)
+- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; see [Themes & styling](#themes--styling)
 - 🔧 **Highly customizable** - Easy to override defaults and add custom formatters
 - 📦 **Works with any bundler** - Importmap, esbuild, webpack, vite—we support them all
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
@@ -126,6 +127,9 @@ Infotable.configure do |config|
 
   # Filter behavior
   config.autofilter = true  # true = auto-apply filters (debounced), false = manual apply button
+
+  # Look of every table (a table can pick its own with `theme`)
+  config.theme = :default  # :default, :compact, :comfortable or a registered theme
 end
 ```
 
@@ -153,8 +157,9 @@ default (`ActionController::Base`) applies no authentication at all.
 | `autofilter` | Boolean | `true` | Auto-apply filters on change (debounced) vs manual apply |
 | `url_state` | Boolean | `true` | Mirror search, filters, sort and page in the address bar (override per table with `url_state false`) |
 | `max_filter_options` | Integer | `500` | Cap on `<option>`s in a select filter (`nil` = no cap) |
+| `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
 
-`theme`, `turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
+`turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
 
 ---
 
@@ -486,7 +491,7 @@ document.addEventListener("infotable:row-click", event => {
 
 #### Row Size
 
-Control table row padding and text size with three options:
+Control table row padding and text size with three options. `row_size` replaces the padding and text size of the table's [theme](#themes--styling); without it the theme decides.
 
 ```ruby
 # Slim - Compact padding (px-2 py-1) with smaller text
@@ -499,7 +504,7 @@ row_size :mid
 row_size :default
 ```
 
-**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim`
+**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim` (`slim_rows false` leaves the size to the theme)
 
 **Visual comparison:**
 - **Slim**: Minimal padding, smaller text - ideal for dense data tables
@@ -521,6 +526,80 @@ Show or hide the filters button:
 ```ruby
 show_filters_button false  # Hide filters button
 ```
+
+---
+
+## Themes & styling
+
+A theme is the set of Tailwind classes a table renders with: one class string per element ("slot"). Three themes ship with the gem:
+
+| Theme | Look |
+|-------|------|
+| `:default` | The look InfoTable always had: gray header bar, `text-sm` cells with generous padding, row rules, gray hover |
+| `:compact` | Dense data grid: `text-xs` text in rows under 30px high, hairline rules, small uppercase header, slim toolbar and pagination, no shadow |
+| `:comfortable` | Readability first: `text-base` with a 28px line height, roomy cells, zebra rows instead of rules, a white header with dark semibold labels, larger controls |
+
+The dummy app (see [Running the demo app](#running-the-demo-dummy-app)) has a `/themes` page with one table in all three.
+
+```ruby
+# config/initializers/infotable.rb: every table
+config.theme = :compact
+
+# app/infotable/orders_table.rb: one table
+class OrdersTable < Infotable::Base
+  theme :comfortable
+end
+```
+
+### Changing parts of a theme
+
+Pass slots to replace them; the rest of the theme stays. A name-less `theme` replaces slots on the inherited theme (or `config.theme`):
+
+```ruby
+class OrdersTable < Infotable::Base
+  theme :compact, th: "text-[11px]/4 font-bold uppercase tracking-wider text-gray-700",
+                  row: "border-t border-gray-200 first:border-t-0 hover:bg-amber-50"
+end
+
+class ArchivedOrdersTable < OrdersTable  # inherits :compact and the replaced slots
+  theme td: "text-gray-500"              # ...and greys out the cells
+end
+```
+
+`row_size :slim / :mid / :default` replaces the `header_padding`, `cell_padding` and `text_size` slots; slots you name in `theme` win over it. Subclasses inherit the theme, its replaced slots and `row_size`.
+
+### Your own theme
+
+Register it once and use it like a built-in one. `base:` (default `:default`) gives every slot you leave out:
+
+```ruby
+Infotable.configure do |config|
+  config.register_theme :brand, base: :comfortable,
+    th: "text-sm font-semibold text-brand-900",
+    page_current: "min-w-11 h-11 px-3 text-base font-semibold rounded-lg bg-brand-600 text-white border border-brand-600"
+  config.theme = :brand
+end
+# or anywhere at boot: Infotable::Themes.register :brand, base: :comfortable, ...
+```
+
+Tailwind only generates classes it finds in your sources, so write them out in full in a file Tailwind scans. The built-in themes live in `lib/infotable/themes.rb`, which the engine's Tailwind entry point already scans; read it for every slot's classes. `Infotable::Themes.fetch(:compact)[:th]` returns one slot, `Infotable::Themes.names` the themes there are.
+
+### Slots
+
+| Slot | Element |
+|------|---------|
+| `container` | The card around the table (background, border, radius, shadow) |
+| `header_bar`, `title`, `subtitle` | The bar above the table and its texts |
+| `search`, `button` | The search box and the toolbar buttons (Export CSV, Filters) |
+| `table`, `thead` | The `<table>` (rules between header and body) and `<thead>` |
+| `th`, `th_bg`, `header_padding` | Header labels, header cell background (also behind the select-all checkbox), header cell padding |
+| `row` | Each `<tr>`: rules, hover, stripes |
+| `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
+| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
+| `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
+| `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |
+
+Layout classes (sticky header, widths, flex) stay in the views. `row_class` backgrounds win over the comfortable theme's stripes (the stripe selector has no specificity), but pinned cells keep the theme's `pinned_cell` background.
 
 ---
 
@@ -839,7 +918,7 @@ config.autofilter = false # Require "Apply Filters" button click
 | `per_page_options` | Array | Override per page options |
 | `drawer_position` | Symbol | Override drawer position |
 | `drawer_width` | String | Override drawer width |
-| `theme` | Symbol | Override theme |
+| `theme` | Symbol | Not applied yet: set `theme` in the table class or `config.theme` |
 
 ---
 

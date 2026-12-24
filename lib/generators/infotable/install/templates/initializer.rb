@@ -20,6 +20,10 @@ Infotable.configure do |config|
   # does: anyone can read and export every table that has no `authorize { ... }` block.
   config.parent_controller = "ApplicationController"
 
+  # Look of every table: :default, :compact (dense grid) or :comfortable (larger text, zebra rows).
+  # A table picks its own with `theme :compact`; see "Themes & styling" in the README.
+  # config.theme = :default
+
   # Mirror search, filters, sort and page in the address bar (shareable links, Back button)
   # config.url_state = true
 

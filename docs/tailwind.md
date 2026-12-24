@@ -1,6 +1,6 @@
 # Tailwind CSS Setup for InfoTable
 
-InfoTable **requires** the `tailwindcss-rails` gem (Tailwind CSS v4). Tailwind only generates the classes it finds in files it scans, so it has to scan the gem's views and formatters.
+InfoTable **requires** the `tailwindcss-rails` gem (Tailwind CSS v4). Tailwind only generates the classes it finds in files it scans, so it has to scan the gem's views, formatters and themes.
 
 ## How it works
 
@@ -9,6 +9,7 @@ The gem ships `app/assets/tailwind/infotable/engine.css`, the entry point `tailw
 ```css
 @source "../../../views/infotable";
 @source "../../../../lib/infotable/formatters";
+@source "../../../../lib/infotable/themes.rb";
 @source "../../javascripts/infotable";
 ```
 
@@ -46,5 +47,7 @@ rails tailwindcss:build
    ```erb
    <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
    ```
+
+**Styles missing after upgrading to a version with themes:** the table's classes moved from the views into `lib/infotable/themes.rb`. The `@import "../builds/tailwind/infotable";` setup picks it up on the next build. If you list the gem's paths yourself (`@source` lines from an older installer, or a Tailwind v3 `content` array), add `lib/infotable/themes.rb` next to `lib/infotable/formatters`.
 
 **Upgrading from 0.x:** delete `app/assets/stylesheets/infotable.css(.erb)` and `app/assets/tailwind/infotable.css(.erb)`, replace `@import './infotable';` with `@import "../builds/tailwind/infotable";`, and drop the `infotable.css` entries from `.gitignore`.

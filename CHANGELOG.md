@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Themes: `config.theme = :compact` for every table or `theme :comfortable` per table. Three ship with the gem: `:default` (the look so far, unchanged), `:compact` (dense data grid: `text-xs`, tight cells, hairline rules, small uppercase header, slim toolbar and pagination) and `:comfortable` (`text-base` with a taller line height, roomy cells, zebra rows, a white header with dark labels). A theme is one Tailwind class string per slot (`Infotable::Themes::SLOTS`: `container`, `th`, `row`, `td`, `cell_padding`, `pagination`...). Replace slots per table (`theme :compact, td: "text-gray-900"`, or a name-less `theme td: ...` on the inherited theme) or register your own (`config.register_theme :brand, base: :comfortable, th: "..."`, also `Infotable::Themes.register`). Subclasses inherit the theme. Unknown themes and slots raise `ArgumentError` when the table is defined. See "Themes & styling" in the README.
+- `infotable:table --theme=compact`; the MCP server's `describe_dsl` lists the themes and slots, `table_options` asks for a theme and `generate_table` takes `theme`.
+
+### Changed
+- `row_size` (and `slim_rows`) now replaces the theme's padding and text-size slots; without it the theme decides. `slim_rows false` leaves the size to the theme instead of forcing `:default`. Tables that use neither render exactly as before.
+- Pinned cells take their background from the theme (`pinned_cell` slot, read by the table controller from `data-pinned-cell-class` on the `<table>`); pinned header cells keep the header's own background.
+- The table's classes moved from the views into `lib/infotable/themes.rb`, a new Tailwind source: the engine's `engine.css` (used through `@import "../builds/tailwind/infotable";`) and the installer's Tailwind v3 template scan it, and `Infotable.tailwind_content_paths` lists it. **Upgrading:** if your Tailwind setup lists the gem's paths itself (`@source` lines or a v3 `content` array), add `lib/infotable/themes.rb`, or the table loses its spacing and colors.
+
+### Fixed
+- Content after `<%= infotable %>` stays inside its container: the table partial closed one `<div>` more than it opened, so the browser ended the host page's wrapper early (following tables or text lost their margins).
+
 ## 1.7.1
 
 ### Fixed

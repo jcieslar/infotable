@@ -146,6 +146,7 @@ The installer detects Tailwind v4 and adds `@source` directives to your Tailwind
 @source "/path/to/gem/app/views/infotable";
 @source "/path/to/gem/app/assets/javascripts/infotable";
 @source "/path/to/gem/lib/infotable/formatters";
+@source "/path/to/gem/lib/infotable/themes.rb";
 ```
 
 **After installation:**
@@ -177,6 +178,7 @@ module.exports = {
     '/path/to/gem/app/views/infotable/**/*.{erb,rb}',  // Gem views
     '/path/to/gem/app/assets/javascripts/infotable/**/*.js',  // Gem JavaScript (for dynamic classes)
     '/path/to/gem/lib/infotable/formatters/**/*.rb',  // Gem formatters
+    '/path/to/gem/lib/infotable/themes.rb',  // Gem themes (the table's classes)
   ],
   // ... rest of config
 }
@@ -325,6 +327,7 @@ or
   @source "/path/to/gem/app/views/infotable";
   @source "/path/to/gem/app/assets/javascripts/infotable";
   @source "/path/to/gem/lib/infotable/formatters";
+  @source "/path/to/gem/lib/infotable/themes.rb";
   ```
 
 **For Tailwind v3** (JavaScript config):
@@ -334,6 +337,7 @@ or
   - `'/path/to/gems/infotable-x.x.x/app/views/infotable/**/*.{erb,rb}'` (gem views)
   - `'/path/to/gems/infotable-x.x.x/app/assets/javascripts/infotable/**/*.js'` (gem JavaScript - **important for dynamic classes**)
   - `'/path/to/gems/infotable-x.x.x/lib/infotable/formatters/**/*.rb'` (gem formatters)
+  - `'/path/to/gems/infotable-x.x.x/lib/infotable/themes.rb'` (gem themes)
 
 4. **Restart your Rails server**
 
