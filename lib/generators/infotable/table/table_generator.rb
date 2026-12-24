@@ -12,6 +12,7 @@ module Infotable
       class_option :per_page, type: :numeric, default: 25, desc: "Rows per page"
       class_option :sort, type: :string, desc: "Default sort as column:direction, e.g. created_at:desc"
       class_option :toolbar, type: :string, desc: "Toolbar mode: header or rail"
+      class_option :theme, type: :string, desc: "Theme: default, compact, comfortable or a registered one"
       class_option :row_click, type: :boolean, default: false, desc: "Clicking a row opens its row_link"
       class_option :infinite_scroll, type: :boolean, default: false, desc: "Infinite scroll instead of pages"
       class_option :countless, type: :boolean, default: false, desc: "Skip the total count (big tables)"
@@ -94,6 +95,7 @@ module Infotable
       def setting_lines
         lines = []
         lines << "toolbar :#{options[:toolbar]}" if options[:toolbar].present?
+        lines << "theme #{options[:theme].to_sym.inspect}" if options[:theme].present? && options[:theme] != "default"
         lines << "infinite_scroll true" if options[:infinite_scroll]
         lines << "countless" if options[:countless]
         lines << "checkbox_column" if options[:checkbox]
