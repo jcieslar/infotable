@@ -557,8 +557,8 @@ export default class extends Controller {
         }
       })
 
-      // Reorder cells in each row
-      const rows = table.querySelectorAll("tbody tr")
+      // Reorder cells in each row (the footer's too)
+      const rows = table.querySelectorAll("tbody tr, tfoot tr")
       rows.forEach(row => {
         const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
         const cellMap = new Map()
@@ -664,7 +664,7 @@ export default class extends Controller {
       })
 
       // One pass over the cells: hide/show each by its column
-      table.querySelectorAll("tbody td[data-column-name]").forEach(cell => {
+      table.querySelectorAll("tbody td[data-column-name], tfoot td[data-column-name]").forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
     } catch (e) {
@@ -1005,7 +1005,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = table.querySelectorAll("tbody tr")
+      const rows = table.querySelectorAll("tbody tr, tfoot tr")
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)

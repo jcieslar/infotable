@@ -93,6 +93,13 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_no_match(/edit_mode/, generated("app/infotable/users_table.rb"))
   end
 
+  test "--aggregate adds footer totals and skips unknown functions" do
+    run_generator %w[User --aggregate=salary:sum age:avg name:median]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedTotalsTable")
+
+    assert_equal({ salary: :sum, age: :avg }, table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] })
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"

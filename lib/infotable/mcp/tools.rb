@@ -66,6 +66,7 @@ module Infotable
           authorize: { type: "string", description: "Ruby expression over `controller`, e.g. controller.current_user&.admin?" },
           editable: { type: "array", items: { type: "string" }, description: "Columns users can edit in the table" },
           edit_mode: { type: "string", enum: %w[inline modal both] },
+          aggregate: { type: "array", items: { type: "string" }, description: "Footer totals as column:function (sum, avg, min, max, count), e.g. price:sum" },
           write: { type: "boolean", description: "Save the file (default: only show the code)" },
           overwrite: { type: "boolean" }
         },

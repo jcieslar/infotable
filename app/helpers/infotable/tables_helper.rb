@@ -46,8 +46,21 @@ module Infotable
 
     # Format cell value based on column definition
     def format_cell_value(record, column, table_class = nil)
-      value = (table_class || Infotable::Base).cell_value(record, column)
+      infotable_format_value((table_class || Infotable::Base).cell_value(record, column), record, column, table_class)
+    end
 
+    # A footer total, formatted like the column's cells (record: nil for a Proc formatter). A count
+    # is a plain number; an average of a column without a formatter is rounded to 2 decimals.
+    def infotable_aggregate_text(table_class, column, value)
+      return number_with_delimiter(value) if column[:aggregate] == :count
+
+      value = value.round(2) if column[:aggregate] == :avg && value.is_a?(Numeric) && column[:formatter].nil?
+      infotable_format_value(value, nil, column, table_class)
+    end
+
+    private
+
+    def infotable_format_value(value, record, column, table_class)
       # If formatter is provided, use it (formatters handle nil values themselves)
       if column[:formatter]
         if column[:formatter].is_a?(Proc)
@@ -93,8 +106,6 @@ module Infotable
         value.to_s
       end
     end
-
-    private
 
     def resolve_table_class(table_name)
       Infotable::TableResolver.resolve(table_name)
@@ -201,7 +212,7 @@ module Infotable
     end
 
     # Data attributes of the table wrapper for the infotable--editor controller
-    def infotable_editor_attributes(table_name, theme)
+    def infotable_editor_attributes(table_name, table_class, theme)
       {
         data: {
           action: "dblclick->infotable--editor#dblclick keydown->infotable--editor#keydown click->infotable--editor#click " \
@@ -211,8 +222,9 @@ module Infotable
           infotable__editor_inline_frame_value: infotable_editor_frame_id(table_name, inline: true),
           infotable__editor_forbidden_text_value: t("infotable.editing.forbidden"),
           infotable__editor_error_text_value: t("infotable.editing.failed"),
-          infotable__editor_error_class_value: theme[:editor_error]
-        }
+          infotable__editor_error_class_value: theme[:editor_error],
+          infotable__editor_footer_url_value: (Infotable::Engine.routes.url_helpers.table_footer_path(table_name: table_name) if table_class.aggregate_columns.any?)
+        }.compact
       }
     end
 

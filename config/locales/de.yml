@@ -125,6 +125,13 @@ de:
       failed: "Diese Zeile kann gerade nicht bearbeitet werden."
       not_saved: "Die Änderungen konnten nicht gespeichert werden."
 
+    aggregates:
+      sum: "Summe"
+      avg: "Ø"
+      min: "Min"
+      max: "Max"
+      count: "Anzahl"
+
     search:
       placeholder: "Suchen..."
       label: "Tabelle durchsuchen"

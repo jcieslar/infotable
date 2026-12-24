@@ -24,7 +24,7 @@ module Infotable
     SLOTS = %i[
       container header_bar title subtitle search button
       table thead th th_bg header_padding
-      row td cell_padding text_size pinned_cell
+      row td cell_padding text_size pinned_cell footer footer_label
       pagination pagination_text pagination_select page_link page_current page_nav page_nav_disabled
       editable_cell cell_editor editor_error row_edit_button
       dialog dialog_title form_label form_input button_primary
@@ -67,6 +67,8 @@ module Infotable
         cell_padding: "px-6 py-4",
         text_size: "text-sm",
         pinned_cell: "!bg-white group-hover:!bg-gray-50",
+        footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-gray-200",
+        footer_label: "block text-[11px]/4 font-medium uppercase tracking-wide text-gray-400",
         pagination: "border-t border-gray-200 bg-white px-4 sm:px-6 py-4",
         pagination_text: "text-sm text-gray-700",
         pagination_select: "text-sm text-gray-700 border border-gray-300 rounded-lg px-2 py-1 bg-white hover:border-gray-400 transition-colors",
@@ -103,6 +105,8 @@ module Infotable
         cell_padding: "px-3 py-1",
         text_size: "text-xs/4",
         pinned_cell: "!bg-white group-hover:!bg-gray-50",
+        footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gray-400",
+        footer_label: "mr-1 text-[10px]/4 font-semibold uppercase tracking-wider text-gray-400",
         pagination: "border-t border-gray-200 bg-white px-3 py-1.5",
         pagination_text: "text-xs text-gray-600",
         pagination_select: "text-xs text-gray-700 border border-gray-300 rounded-md px-1.5 py-0.5 bg-white hover:border-gray-400",
@@ -140,6 +144,8 @@ module Infotable
         cell_padding: "px-5 py-4",
         text_size: "text-base/7",
         pinned_cell: "!bg-white group-even:!bg-gray-50 group-hover:!bg-indigo-50",
+        footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-gray-300",
+        footer_label: "block text-xs/5 font-semibold uppercase tracking-wide text-gray-500",
         pagination: "border-t border-gray-200 bg-white px-5 py-5",
         pagination_text: "text-base text-gray-700",
         pagination_select: "text-base text-gray-800 border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:border-gray-400 transition-colors",

@@ -1,0 +1,16 @@
+<%# Totals of the `aggregate:` columns over every row the table matches (all pages). Sticky at the
+    bottom of the rows area; the table controller orders, hides and pins its cells like the body's. %>
+<% theme = local_assigns[:theme] || infotable_theme(@table_class) %>
+<% cell_class = "relative #{theme[:cell_padding]} whitespace-nowrap #{theme[:text_size]} #{theme[:footer]}" %>
+<tfoot id="<%= params[:table_name] %>_tfoot" class="sticky bottom-0 z-20"<% if local_assigns[:updated] %> data-infotable--editor-target="updatedFooter"<% end %>>
+  <tr>
+    <% if @table_class.checkbox_enabled? %><td class="<%= cell_class %> w-10"></td><% end %>
+    <% if @table_class.modal_editing? %><td class="<%= cell_class %> w-10"></td><% end %>
+    <% @table_class.columns.each do |column| %>
+      <td data-column-name="<%= column[:name] %>"
+          data-default-visible="<%= column[:visible] %>"
+          style="<%= infotable_cell_width_style(column, ellipsis: true) %>"
+          class="<%= cell_class %>"><% if column[:aggregate] %><span class="<%= theme[:footer_label] %>"><%= t("infotable.aggregates.#{column[:aggregate]}") %></span> <span data-aggregate="<%= column[:aggregate] %>"><%= infotable_aggregate_text(@table_class, column, @aggregates[column[:name]]) %></span><% end %></td>
+    <% end %>
+  </tr>
+</tfoot>

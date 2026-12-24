@@ -3,9 +3,12 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width editable].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate].freeze
 
     EDIT_MODES = %i[inline modal both].freeze
+
+    # `aggregate:` functions of a footer cell, computed in SQL over every row the table matches
+    AGGREGATES = %i[sum avg min max count].freeze
 
     class << self
       attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
@@ -266,8 +269,20 @@ module Infotable
           width: width
         }
         column_definition[:editor] = Infotable::Editor.build(column_definition, options[:editable]) if options[:editable]
+        column_definition[:aggregate] = parse_aggregate(column_definition, options[:aggregate]) if options[:aggregate]
         @table_columns << column_definition
       end
+
+      def parse_aggregate(column, function)
+        where = "column :#{column[:name]}"
+        raise ArgumentError, "#{where}: aggregate: must be one of #{AGGREGATES.join(', ')} (got #{function.inspect})" unless AGGREGATES.include?(function)
+        if column[:sql].blank? && !column[:virtual] && (column[:value] || %i[action actions].include?(column[:type]))
+          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value: or action column needs sql: (the expression to aggregate)"
+        end
+
+        function
+      end
+      private :parse_aggregate
 
       # Get default width based on column type
       def default_column_width(type)
@@ -618,6 +633,50 @@ module Infotable
       def columns
         @table_columns || []
       end
+
+      # Columns with a footer total (`aggregate:`)
+      def aggregate_columns
+        columns.select { |col| col[:aggregate] }
+      end
+
+      # The footer totals over every row `query` matches (not one page), in one SQL query:
+      # { column name => value }. The query becomes a sub-select, so grouped (virtual_sql) and
+      # query_sql tables work: a virtual column is aggregated by its alias, a sql: column by its
+      # expression, any other column as table.column.
+      def aggregate_values(query)
+        aggregated = aggregate_columns
+        return {} if aggregated.empty?
+
+        model = query.model
+        connection = model.connection
+        # ORDER BY only matters to a sub-select when a LIMIT picks the rows (a "top 10" query)
+        inner = query.limit_value || query.offset_value ? query : query.unscope(:order)
+        inner = inner.select(model.arel_table[Arel.star]) if inner.select_values.empty?
+
+        selects = aggregated.each_with_index.map do |column, i|
+          ref = if column[:virtual] && column[:sql].blank?
+            "infotable_footer.#{connection.quote_column_name(column[:name])}"
+          else
+            inner = inner.select(Arel.sql("#{column[:sql].presence || "#{model.table_name}.#{column[:name]}"} AS infotable_value_#{i}"))
+            "infotable_footer.infotable_value_#{i}"
+          end
+          "#{column[:aggregate].upcase}(#{ref}) AS infotable_aggregate_#{i}"
+        end
+
+        result = connection.select_all("SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer", "Infotable aggregates")
+        values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
+        aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+      end
+
+      # SQLite returns plain numbers and strings: read sum/min/max of a model attribute the way the
+      # model does (BigDecimal for decimals, Time for datetimes). An average stays a number.
+      def cast_aggregate(model, column, value)
+        return value.to_i if column[:aggregate] == :count
+        return value if value.nil? || column[:aggregate] == :avg || column[:virtual] || column[:sql].present?
+
+        model.type_for_attribute(column[:name].to_s).deserialize(value)
+      end
+      private :cast_aggregate
 
       # Get virtual (computed/aggregated) columns
       def virtual_columns

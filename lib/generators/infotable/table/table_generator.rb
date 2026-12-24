@@ -20,6 +20,7 @@ module Infotable
       class_option :authorize, type: :string, desc: "Ruby expression over `controller` that decides who sees the table"
       class_option :editable, type: :array, default: [], desc: "Columns users can edit in the table"
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
+      class_option :aggregate, type: :array, default: [], desc: "Footer totals as column:function (#{Infotable::Base::AGGREGATES.join(', ')}), e.g. price:sum"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -82,8 +83,21 @@ module Infotable
             enum_values: enum_values,
             searchable: %i[string text].include?(column.type) && enum_values.nil?,
             primary_key: name == @model.primary_key.to_s,
-            editable: options[:editable].include?(name) && name != @model.primary_key.to_s
+            editable: options[:editable].include?(name) && name != @model.primary_key.to_s,
+            aggregate: aggregates[name]
           }
+        end
+      end
+
+      # --aggregate=price:sum quantity:avg => { "price" => :sum, "quantity" => :avg }; unknown functions are skipped
+      def aggregates
+        @aggregates ||= options[:aggregate].each_with_object({}) do |pair, totals|
+          column, function = pair.to_s.split(":", 2)
+          if Infotable::Base::AGGREGATES.map(&:to_s).include?(function)
+            totals[column] = function.to_sym
+          else
+            say_status :skip, "--aggregate #{pair}: use column:function with one of #{Infotable::Base::AGGREGATES.join(', ')}", :yellow
+          end
         end
       end
 

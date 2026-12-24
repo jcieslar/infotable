@@ -86,6 +86,9 @@
           <tbody id="<%= params[:table_name] %>_tbody" class="bg-white">
             <%= render partial: "infotable/tables/table_rows", locals: { records: @records, table_class: @table_class, theme: theme } %>
           </tbody>
+          <% if @aggregates %>
+            <%= render "infotable/tables/table_footer", theme: theme %>
+          <% end %>
         </table>
 
       <%# Next page frame for infinite scroll - rendered after table %>

@@ -122,3 +122,23 @@ class SqlEditTable < Infotable::Base
   column :age, type: :integer, editable: true
   column :double_age, type: :integer
 end
+
+# Footer totals over every page: 3 users of create_users, 2 per page
+class TotalsTable < Infotable::Base
+  query { User.all }
+  per_page 2
+  default_sort :name
+  checkbox_column
+  column :name, sortable: true, searchable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[active inactive pending]
+  column :salary, type: :decimal, formatter: :currency, aggregate: :sum
+  column :age, type: :integer, aggregate: :avg
+  column :email, aggregate: :count
+  column :score, type: :decimal, formatter: ->(value, _record) { "~#{value}" }, aggregate: :max
+end
+
+class GuardedTotalsTable < Infotable::Base
+  query { User.all }
+  authorize { |controller| controller.params[:let_me_in] == "1" }
+  column :salary, type: :decimal, aggregate: :sum
+end

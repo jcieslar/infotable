@@ -18,6 +18,7 @@ class ProductsTable < Infotable::Base
     searchable: true,
     filterable: true,
     filter_type: :text,
+    aggregate: :count,
     visible: true
 
   column :sku,
@@ -78,6 +79,7 @@ class ProductsTable < Infotable::Base
     sortable: true,
     filterable: true,
     filter_type: :number,
+    aggregate: :avg,
     visible: true,
     formatter: :currency,
     formatter_options: { precision: 2 }
@@ -88,6 +90,7 @@ class ProductsTable < Infotable::Base
     sortable: true,
     filterable: true,
     filter_type: :number,
+    aggregate: :sum,
     visible: true,
     formatter: :currency,
     formatter_options: { precision: 2 }

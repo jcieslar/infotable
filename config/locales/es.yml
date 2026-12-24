@@ -125,6 +125,13 @@ es:
       failed: "Esta fila no se puede editar ahora."
       not_saved: "No se pudieron guardar los cambios."
 
+    aggregates:
+      sum: "Suma"
+      avg: "Media"
+      min: "Mín"
+      max: "Máx"
+      count: "Recuento"
+
     search:
       placeholder: "Buscar..."
       label: "Buscar en la tabla"

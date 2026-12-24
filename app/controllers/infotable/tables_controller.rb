@@ -59,6 +59,15 @@ module Infotable
       end
     end
 
+    # The footer of the `aggregate:` columns for the current filters and search, as a Turbo Stream
+    # (the editor reloads it after a save)
+    def footer
+      return head :not_found if @table_class.aggregate_columns.empty?
+
+      @aggregates = @table_class.aggregate_values(build_query)
+      render turbo_stream: turbo_stream.replace("#{params[:table_name]}_tfoot", partial: "infotable/tables/table_footer", locals: { updated: true })
+    end
+
     # Ids of every row matching the current filters and search, for "select all matching".
     # Same authorization and query as the table; capped by Infotable.configuration.max_select_all.
     def ids
@@ -233,6 +242,7 @@ module Infotable
     end
 
     def render_table_frame
+      @aggregates = @table_class.aggregate_values(@query) if @records.any? && @table_class.aggregate_columns.any?
       respond_to do |format|
         format.html { render "infotable/tables/show" }
         format.turbo_stream {

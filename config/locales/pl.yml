@@ -125,6 +125,13 @@ pl:
       failed: "Tego wiersza nie można teraz edytować."
       not_saved: "Nie udało się zapisać zmian."
 
+    aggregates:
+      sum: "Suma"
+      avg: "Średnia"
+      min: "Min"
+      max: "Maks"
+      count: "Liczba"
+
     search:
       placeholder: "Szukaj..."
       label: "Szukaj w tabeli"

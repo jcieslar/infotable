@@ -9,9 +9,10 @@ import { Controller } from "@hotwired/stimulus"
 //
 // A save answers with a Turbo Stream that replaces the row. The new row is an `updatedRow` target:
 // it gets the user's column order, visibility, widths and pins, and fires `infotable:row-updated`.
+// With `aggregate:` columns the footer totals are reloaded too (an `updatedFooter` target).
 export default class extends Controller {
-  static values = { editUrl: String, inlineFrame: String, forbiddenText: String, errorText: String, errorClass: String }
-  static targets = ["dialog", "modalFrame", "updatedRow"]
+  static values = { editUrl: String, inlineFrame: String, forbiddenText: String, errorText: String, errorClass: String, footerUrl: String }
+  static targets = ["dialog", "modalFrame", "updatedRow", "updatedFooter"]
 
   // The cell being edited: { cell, row, column, html, frame, initial, saving }
   editing = null
@@ -119,6 +120,32 @@ export default class extends Controller {
       bubbles: true,
       detail: { id: row.id, recordId: row.dataset.recordId, table: table?.nameValue }
     }))
+    this.refreshFooter(table?.nameValue)
+  }
+
+  // The totals of the table's current filters, search and scope (the content frame's params)
+  async refreshFooter(tableName) {
+    const frame = tableName && document.getElementById(`${tableName}_content`)
+    if (!this.footerUrlValue || !frame?.src) return
+
+    const url = new URL(this.footerUrlValue, window.location.href)
+    for (const [key, value] of new URL(frame.src, window.location.href).searchParams) {
+      if (!["page", "per_page", "sort", "sort_column", "sort_direction", "format"].includes(key)) url.searchParams.append(key, value)
+    }
+
+    this.footerRequest?.abort() // a later save wins
+    const request = this.footerRequest = new AbortController()
+    try {
+      const response = await fetch(url, { headers: { Accept: "text/vnd.turbo-stream.html" }, credentials: "same-origin", signal: request.signal })
+      if (response.ok) window.Turbo?.renderStreamMessage(await response.text())
+    } catch (error) {
+      if (error.name !== "AbortError") console.warn("Could not reload the table footer", error)
+    }
+  }
+
+  updatedFooterTargetConnected(footer) {
+    footer.removeAttribute("data-infotable--editor-target")
+    this.application.getControllerForElementAndIdentifier(this.element, "infotable--table")?.applyOrderAndVisibility()
   }
 
   open(cell) {

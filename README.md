@@ -15,6 +15,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
 - ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
+- 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
 ## Quick Start
@@ -326,6 +327,7 @@ column :products_count,
 | `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and the CSV export) |
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
 | `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
+| `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
 
 #### Column Types
 
@@ -599,6 +601,7 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `row` | Each `<tr>`: rules, hover, stripes |
 | `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
 | `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
+| `footer`, `footer_label` | Footer total cells (an opaque background: the footer sticks over the rows) and the "Sum" / "Avg" label of a total |
 | `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
 | `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |
 | `editable_cell`, `cell_editor`, `editor_error` | An editable cell (hover, focus ring), the field that replaces its content while editing (its negative margins line the text up with the cell's), the error under it |
@@ -1018,6 +1021,23 @@ Built-in CSV export with:
 - Current sort order
 - Only visible columns
 - All pages (not just current)
+
+### Footer totals
+
+`aggregate:` puts a total under a column, in a footer that stays at the bottom of the rows area:
+
+```ruby
+column :total, type: :decimal, formatter: :currency, aggregate: :sum
+column :quantity, type: :integer, aggregate: :avg
+column :shipped_at, type: :datetime, formatter: :date, aggregate: :max
+column :email, aggregate: :count        # rows with an email (NULLs are not counted)
+```
+
+- The totals cover every row that matches the current filters, search and scope, not just the page on screen. They come from one SQL query per load: the table's query becomes a sub-select and each total is `SUM(...)`, `AVG(...)` and so on over it. A query that picks its rows with `limit` keeps its order, so a "top 10" table totals those 10.
+- The value goes through the column's formatter (a Proc formatter gets `nil` as the record), except `:count`, which is a plain number. An average of a column without a formatter is rounded to 2 decimals.
+- Plain columns are aggregated as `table.column`, `sql:` columns by their expression, and `virtual:` columns of a grouped query by their alias (so `aggregate: :sum` on a `COUNT(...)` column adds up the groups). `query_sql` tables work the same way. A `value:` or action column needs `sql:`, or the table definition raises `ArgumentError`.
+- The footer cells follow the user's column order, visibility, widths and pins. After an inline or modal edit the footer is reloaded (`GET tables/:table_name/footer` with the table's filters), so the totals stay right. The CSV export has no totals row.
+- Styling: the `footer` and `footer_label` [theme slots](#slots).
 
 ---
 

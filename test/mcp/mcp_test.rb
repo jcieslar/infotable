@@ -55,6 +55,22 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/^  theme :comfortable$/, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover footer totals" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["column_options"], "aggregate"
+    assert_equal %w[sum avg min max count], dsl["aggregates"]
+
+    products = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "ProductsTable" }
+    assert_equal({ "name" => "count", "price" => "avg", "cost" => "sum" }, products["aggregates"])
+
+    question = payload(call(Infotable::Mcp::TableOptions, model: "Product"))["questions"].find { _1["param"] == "aggregate" }
+    assert_includes question["choices"], "price"
+    assert_not_includes question["choices"], "name"
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Product", only: %w[name price], aggregate: %w[price:sum]))["code"]
+    assert_match(/column :price,.*?aggregate: :sum\n/m, code)
+  end
+
   test "describe_dsl, list_tables, table_options and generate_table cover editing" do
     dsl = payload(call(Infotable::Mcp::DescribeDsl))
     assert_includes dsl["column_options"], "editable"

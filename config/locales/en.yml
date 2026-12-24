@@ -125,6 +125,13 @@ en:
       failed: "This row cannot be edited right now."
       not_saved: "The changes could not be saved."
 
+    aggregates:
+      sum: "Sum"
+      avg: "Avg"
+      min: "Min"
+      max: "Max"
+      count: "Count"
+
     search:
       placeholder: "Search..."
       label: "Search table"

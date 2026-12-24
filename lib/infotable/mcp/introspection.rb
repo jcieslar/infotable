@@ -38,6 +38,7 @@ module Infotable
           batch_actions: table.batch_action_list.map { _1[:name] },
           row_click: table.row_click?,
           editable: table.editable_columns.map { _1[:name] },
+          aggregates: table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] },
           edit_mode: table.edit_mode_value,
           infinite_scroll: table.infinite_scroll_enabled?,
           countless: table.countless?,
@@ -60,6 +61,7 @@ module Infotable
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
+          aggregates: Infotable::Base::AGGREGATES,
           batch_action_options: { required: %i[url], optional: %i[label method confirm color], methods: Infotable::BatchActions::METHODS, colors: Infotable::BatchActions::COLORS },
           generate_table_options: Infotable::Generators::TableGenerator.class_options.keys
         }
@@ -74,6 +76,7 @@ module Infotable
         enums = model.defined_enums.keys
         sort = columns.include?("created_at") ? "created_at:desc" : "#{model.primary_key}:asc"
         belongs_to = model.reflect_on_all_associations(:belongs_to).map(&:name)
+        numeric = model.columns.select { %i[integer bigint float decimal].include?(_1.type) }.map(&:name) - [ model.primary_key ] - columns.grep(/_id\z/)
 
         {
           model: model.name,
@@ -93,6 +96,7 @@ module Infotable
             { param: "infinite_scroll", ask: "Infinite scroll instead of pages?", default: false },
             { param: "editable", ask: "Which columns can users edit in the table?", choices: columns - [ model.primary_key ], default: "none" },
             { param: "edit_mode", ask: "Edit in the cell (inline), in a form per row (modal), or both?", choices: Infotable::Base::EDIT_MODES.map(&:to_s), default: "inline" },
+            { param: "aggregate", ask: "Footer totals over all rows? column:function (#{Infotable::Base::AGGREGATES.join(', ')})", choices: numeric, default: "none" },
             { param: "countless", ask: "Skip the total count (tables over ~1M rows)?", default: false },
             { param: "authorize", ask: "Who may see the table? A Ruby expression over `controller`", default: "controller.current_user.present?" }
           ]
