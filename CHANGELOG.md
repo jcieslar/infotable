@@ -9,10 +9,22 @@
 ### Changed
 - `row_size` (and `slim_rows`) now replaces the theme's padding and text-size slots; without it the theme decides. `slim_rows false` leaves the size to the theme instead of forcing `:default`. Tables that use neither render exactly as before.
 - Pinned cells take their background from the theme (`pinned_cell` slot, read by the table controller from `data-pinned-cell-class` on the `<table>`); pinned header cells keep the header's own background.
-- The table's classes moved from the views into `lib/infotable/themes.rb`, a new Tailwind source: the engine's `engine.css` (used through `@import "../builds/tailwind/infotable";`) and the installer's Tailwind v3 template scan it, and `Infotable.tailwind_content_paths` lists it. **Upgrading:** if your Tailwind setup lists the gem's paths itself (`@source` lines or a v3 `content` array), add `lib/infotable/themes.rb`, or the table loses its spacing and colors.
+- The table's classes moved from the views into `lib/infotable/themes.rb`, a new Tailwind source: the engine's `engine.css` (used through `@import "../builds/tailwind/infotable";`) and the installer's Tailwind v3 template scan it, and `Infotable.tailwind_content_paths` lists it.
 
 ### Fixed
 - Content after `<%= infotable %>` stays inside its container: the table partial closed one `<div>` more than it opened, so the browser ended the host page's wrapper early (following tables or text lost their margins).
+- Rows loaded by infinite scroll (every page after the first) get the user's column layout: hidden columns (including `visible: false` ones) stay hidden, moved columns stay moved, resized widths and pinned (sticky) columns apply. They were rendered in the server's layout, so their cells did not line up with the header. Any row inserted into a loaded table, for example by a Turbo Stream, gets the layout too.
+
+### Performance
+- CSV export reads the rows from one run of the query (a cursor on PostgreSQL, one stepped statement on SQLite) instead of `LIMIT 1000 OFFSET n` batches, which re-sorted and skipped every earlier row for each batch. 100k rows: 44 s to 2 s on SQLite, 6.2 s to 3.3 s on PostgreSQL. With the two changes below, 1M rows export in 27 s on PostgreSQL (4.8 minutes before) and 12 s on SQLite (over an hour before), and the process no longer grows with the export (100k rows on PostgreSQL: 82 MB to 2 MB peak RSS growth). The export also sees one consistent snapshot, so rows changed during a long export are no longer skipped or repeated at batch boundaries. Other adapters, and queries that use `eager_load`, keep the OFFSET batches.
+- CSV export writes each batch of 1000 rows with one CSV writer and sends it as one chunk, instead of building a writer per line: 40% fewer allocations, 100k rows 2.0 s to 1.4 s on SQLite.
+- Changing columns in the drawer (hide, show, reorder, pin) with many rows loaded no longer restyles every cell: rows already in order are not rearranged, cells that are not pinned are not reset, and cells that stay pinned are updated in place. With 5000 rows loaded by infinite scroll, a column toggle takes 0.4 s instead of 1.2 s (2.2 s with a custom column order).
+- Tables with checkboxes no longer slow down as infinite scroll loads more rows: updating the selection bar and the header checkbox after each page scanned every loaded row (Stimulus collects all matches for each target lookup) and took 35 ms per page with 5000 rows loaded; it now takes under 0.1 ms.
+- The rows partial works out what is the same for every row (the theme's classes, checkbox label, column width styles) once per page instead of once per row: 15% fewer allocations for a page of 200 rows.
+- Reading a cell calls the record's reader directly when the model defines it, instead of `try` (which asks Active Record's `respond_to?` first): a third fewer allocations in an export, 100k rows 1.4 s to 1.2 s on SQLite.
+
+### Upgrade notes
+- Themes: if your Tailwind setup lists the gem's paths itself (`@source` lines or a v3 `content` array), add `lib/infotable/themes.rb`, or the table loses its spacing and colors.
 
 ## 1.7.1
 

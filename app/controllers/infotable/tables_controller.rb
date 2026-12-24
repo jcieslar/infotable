@@ -99,17 +99,12 @@ module Infotable
         header_row = visible_columns.map { |col| col[:label] }
         y << CSV.generate_line(header_row)
 
-        # Write data rows using find_each for memory efficiency
-        # Batched with OFFSET so the requested ORDER BY is kept (find_each ignores it)
-        offset = 0
-        loop do
-          batch = @query.limit(EXPORT_BATCH_SIZE).offset(offset).to_a
-          batch.each do |record|
-            row = visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) }
-            y << CSV.generate_line(row)
+        # Batches from one run of the query, in its ORDER BY (find_each would ignore the order).
+        # One CSV writer and one chunk per batch: CSV.generate_line builds a writer for every line.
+        Infotable::Batches.each(@query, of: EXPORT_BATCH_SIZE) do |batch|
+          y << CSV.generate do |csv|
+            batch.each { |record| csv << visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) } }
           end
-          break if batch.size < EXPORT_BATCH_SIZE
-          offset += EXPORT_BATCH_SIZE
         end
       end
     end

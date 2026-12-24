@@ -411,6 +411,17 @@ column :internal_note, exportable: false    # never exported
 countless
 ```
 
+What gets slower as a table grows (times measured with 1M rows):
+
+- **Sorting.** `default_sort` and every sortable column become an `ORDER BY` on the filtered rows: index the columns people sort by. A virtual (aggregate) column cannot be indexed and is computed for every row on each sort (about 1 s for a `comments_count` column over 1M posts on PostgreSQL).
+- **Deep pages.** Pages use `OFFSET`, so page 5,000 reads and skips 500,000 rows first (0.3 s on PostgreSQL, 5 s on SQLite). `countless` drops the `COUNT(*)`, not the offset; search and filters are the way to reach old rows.
+- **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
+- **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
+- **CSV export** runs the query once and streams it in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
+- **Infinite scroll** keeps every loaded row in the page. Thousands of rows work (a column change with 5,000 rows loaded takes about 0.4 s), but each one costs browser memory: pagination suits tables people read deep into.
+
+To measure your own changes on big tables: `ruby script/benchmark.rb --help` (seeds 100k or 1M rows on PostgreSQL or SQLite and times every endpoint; `--browser` times infinite scroll in headless Chrome).
+
 #### Batch actions
 
 Row checkboxes plus an action bar. The gem renders them and sends the selected ids as `ids[]` to your endpoints:

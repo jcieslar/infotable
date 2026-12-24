@@ -1,16 +1,19 @@
 <%
+  # The same for every row: worked out once per page, not once per record
   theme = local_assigns[:theme] || infotable_theme(table_class)
   row_class = "infotable-row group relative #{theme[:row]}"
   checkbox_cell_class = "#{theme[:cell_padding]} w-10"
   cell_class = "#{theme[:cell_padding]} whitespace-nowrap #{theme[:text_size]} #{theme[:td]}"
+  row_link_enabled = table_class.row_link_enabled?
+  clickable = table_class.row_clickable?
+  checkbox_enabled = table_class.checkbox_enabled?
+  select_row_label = t('infotable.batch.select_row')
+  columns = table_class.columns
+  cell_width_styles = columns.map { |column| infotable_cell_width_style(column, ellipsis: true) }
 %>
 <% records.each do |record| %>
   <%
-    row_link_enabled = table_class.row_link_enabled?
     row_url = row_link_enabled ? table_class.row_link_url(record) : nil
-  %>
-  <%
-    clickable = table_class.row_clickable?
     row_dom_id = dom_id(record) if record.respond_to?(:to_key) && record.to_key.present?
     row_data = table_class.row_data_for(record).transform_keys { |key| key.to_s.dasherize }
     row_data["row-link"] = row_url if row_url
@@ -18,20 +21,20 @@
   %>
   <tr <%= tag.attributes(id: row_dom_id, data: row_data) %>
       class="<%= row_class %> <%= 'cursor-pointer' if clickable %> <%= table_class.row_classes_for(record) %>">
-    <% if table_class.checkbox_enabled? %>
+    <% if checkbox_enabled %>
       <td class="<%= checkbox_cell_class %>">
         <input type="checkbox"
                value="<%= table_class.checkbox_value(record) %>"
-               aria-label="<%= t('infotable.batch.select_row') %>"
+               aria-label="<%= select_row_label %>"
                data-infotable--table-target="rowCheckbox"
                data-action="change->infotable--table#toggleRow"
                class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
       </td>
     <% end %>
-    <% table_class.columns.each do |column| %>
+    <% columns.each_with_index do |column, index| %>
       <td data-column-name="<%= column[:name] %>"
           data-default-visible="<%= column[:visible] %>"
-          style="<%= infotable_cell_width_style(column, ellipsis: true) %>"
+          style="<%= cell_width_styles[index] %>"
           class="<%= cell_class %>">
         <%= format_cell_value(record, column, table_class) %>
       </td>
