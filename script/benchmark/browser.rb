@@ -98,13 +98,18 @@ module Bench
       })()
     JS
 
-    # One drawer change (toggle a column) with every row loaded: order + visibility + pinning
+    # Hiding or showing a column in the drawer with every row loaded (the drawer stores the
+    # choice, then the table applies order + visibility + pinning), five times
     TOGGLE = <<~JS.freeze
       (() => {
         const element = document.querySelector('[data-controller~="infotable--table"]')
         const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "infotable--table")
+        const key = "infotable_columns_#{TABLE}"
         const times = []
         for (let i = 0; i < 5; i++) {
+          const visibility = JSON.parse(localStorage.getItem(key) || "{}")
+          visibility.likes_count = visibility.likes_count === false
+          localStorage.setItem(key, JSON.stringify(visibility))
           const started = performance.now()
           controller.applyColumnsFromDrawer({ detail: { tableName: "#{TABLE}", order: null } })
           document.body.offsetHeight // include the style/layout work the change forces
