@@ -9,8 +9,9 @@ import { Controller } from "@hotwired/stimulus"
 //
 // A save answers with a Turbo Stream that replaces the row. The new row is an `updatedRow` target:
 // it gets the user's column order, visibility, widths and pins, and fires `infotable:row-updated`.
+// With `aggregate:` columns the footer totals are reloaded too (the table lays the new footer out).
 export default class extends Controller {
-  static values = { editUrl: String, inlineFrame: String, forbiddenText: String, errorText: String, errorClass: String }
+  static values = { editUrl: String, inlineFrame: String, forbiddenText: String, errorText: String, errorClass: String, footerUrl: String }
   static targets = ["dialog", "modalFrame", "updatedRow"]
 
   // The cell being edited: { cell, row, column, html, frame, initial, saving }
@@ -119,6 +120,27 @@ export default class extends Controller {
       bubbles: true,
       detail: { id: row.id, recordId: row.dataset.recordId, table: table?.nameValue }
     }))
+    this.refreshFooter(table?.nameValue)
+  }
+
+  // The totals of the table's current filters, search and scope (the content frame's params)
+  async refreshFooter(tableName) {
+    const frame = tableName && document.getElementById(`${tableName}_content`)
+    if (!this.footerUrlValue || !frame?.src) return
+
+    const url = new URL(this.footerUrlValue, window.location.href)
+    for (const [key, value] of new URL(frame.src, window.location.href).searchParams) {
+      if (!["page", "per_page", "sort", "sort_column", "sort_direction", "format"].includes(key)) url.searchParams.append(key, value)
+    }
+
+    this.footerRequest?.abort() // a later save wins
+    const request = this.footerRequest = new AbortController()
+    try {
+      const response = await fetch(url, { headers: { Accept: "text/vnd.turbo-stream.html" }, credentials: "same-origin", signal: request.signal })
+      if (response.ok) window.Turbo?.renderStreamMessage(await response.text())
+    } catch (error) {
+      if (error.name !== "AbortError") console.warn("Could not reload the table footer", error)
+    }
   }
 
   open(cell) {
@@ -210,9 +232,13 @@ export default class extends Controller {
     message.focus()
   }
 
+  // The form renders in the table's current theme (the theme switcher keeps it on the frame's URL)
   editUrl(id, column = null) {
     const url = new URL(this.editUrlValue.replace("__ID__", encodeURIComponent(id)), window.location.href)
     if (column) url.searchParams.set("column", column)
+    const frame = this.element.querySelector("turbo-frame[id$='_content'][src]")
+    const theme = frame && new URL(frame.getAttribute("src"), window.location.href).searchParams.get("theme")
+    if (theme) url.searchParams.set("theme", theme)
     return url.toString()
   }
 

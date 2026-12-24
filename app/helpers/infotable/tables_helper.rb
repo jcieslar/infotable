@@ -28,9 +28,10 @@ module Infotable
       render partial: "infotable/tables/table", locals: locals
     end
 
-    # The table's Infotable::Theme (class strings per slot), resolved once per request and table
-    def infotable_theme(table_class)
-      (@infotable_themes ||= {})[table_class] ||= table_class.table_theme
+    # The table's Infotable::Theme (class strings per slot), resolved once per request and table.
+    # `name`: a theme picked for this render (`?theme=` inside the engine, `infotable theme:` on a page).
+    def infotable_theme(table_class, name = @infotable_theme_name)
+      (@infotable_themes ||= {})[[ table_class, name ]] ||= table_class.table_theme(name)
     end
 
     # Inline width style for a header/body cell. Data columns are clipped to their width (ellipsis);
@@ -46,8 +47,38 @@ module Infotable
 
     # Format cell value based on column definition
     def format_cell_value(record, column, table_class = nil)
-      value = (table_class || Infotable::Base).cell_value(record, column)
+      infotable_format_value((table_class || Infotable::Base).cell_value(record, column), record, column, table_class)
+    end
 
+    # A footer total, formatted like the column's cells (record: nil for a Proc formatter). A count
+    # is a plain number; an average of a column without a formatter is rounded to 2 decimals.
+    def infotable_aggregate_text(table_class, column, value)
+      return number_with_delimiter(value) if column[:aggregate] == :count
+
+      value = value.round(2) if column[:aggregate] == :avg && value.is_a?(Numeric) && column[:formatter].nil?
+      infotable_format_value(value, nil, column, table_class)
+    end
+
+    # Choices of a select editor: an Array, or a Proc run in the view (like filter_options). The rows
+    # controller checks a save against the same choices, through its view context.
+    def infotable_editor_options(editor)
+      editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
+    end
+
+    # The values a select editor can send: each option, or the value of a [label, value] pair
+    def infotable_editor_option_values(editor)
+      infotable_editor_options(editor).map { |option| (option.is_a?(Array) ? option.grep_v(Hash).last : option).to_s }
+    end
+
+    # A select editor offers a blank option while its attribute is empty, and a required one always
+    # (Rails and the HTML spec want the blank placeholder; the browser does not let it be sent)
+    def infotable_editor_blank?(editor, record)
+      editor.input[:required] || record.public_send(editor.attribute).nil? ? true : false
+    end
+
+    private
+
+    def infotable_format_value(value, record, column, table_class)
       # If formatter is provided, use it (formatters handle nil values themselves)
       if column[:formatter]
         if column[:formatter].is_a?(Proc)
@@ -94,8 +125,6 @@ module Infotable
       end
     end
 
-    private
-
     def resolve_table_class(table_name)
       Infotable::TableResolver.resolve(table_name)
     end
@@ -106,7 +135,7 @@ module Infotable
         per_page_options: options[:per_page_options] || table_class.pagination_settings[:per_page_options],
         drawer_position: options[:drawer_position] || Infotable.configuration.drawer_position,
         drawer_width: options[:drawer_width] || Infotable.configuration.drawer_width,
-        theme: options[:theme] || Infotable.configuration.theme,
+        theme: (Infotable::Themes.fetch(options[:theme]).name.to_sym if options[:theme]), # nil: the table's own theme
         autofilter: options.fetch(:autofilter, Infotable.configuration.autofilter)
       })
     end
@@ -197,11 +226,11 @@ module Infotable
     end
 
     def infotable_row_path(table_name, record)
-      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id)
+      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id, theme: @infotable_theme_name)
     end
 
     # Data attributes of the table wrapper for the infotable--editor controller
-    def infotable_editor_attributes(table_name, theme)
+    def infotable_editor_attributes(table_name, table_class, theme)
       {
         data: {
           action: "dblclick->infotable--editor#dblclick keydown->infotable--editor#keydown click->infotable--editor#click " \
@@ -211,17 +240,13 @@ module Infotable
           infotable__editor_inline_frame_value: infotable_editor_frame_id(table_name, inline: true),
           infotable__editor_forbidden_text_value: t("infotable.editing.forbidden"),
           infotable__editor_error_text_value: t("infotable.editing.failed"),
-          infotable__editor_error_class_value: theme[:editor_error]
-        }
+          infotable__editor_error_class_value: theme[:editor_error],
+          infotable__editor_footer_url_value: (Infotable::Engine.routes.url_helpers.table_footer_path(table_name: table_name) if table_class.aggregate_columns.any?)
+        }.compact
       }
     end
 
-    # Choices of a select editor: an Array, or a Proc run in the view (like filter_options)
-    def infotable_editor_options(editor)
-      editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
-    end
-
-    INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters].freeze
+    INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters scope].freeze
 
     # Table state carried by the host page's own URL as `?users_table[search]=x&users_table[page]=2`
     # (written by the table controller). Only known keys and plain values survive; the data
@@ -245,7 +270,9 @@ module Infotable
         sort_direction: scalar_request_param(:sort_direction),
         sort: scalar_request_param(:sort),
         page: scalar_request_param(:page),
-        per_page: scalar_request_param(:per_page)
+        per_page: scalar_request_param(:per_page),
+        scope: scalar_request_param(:scope),
+        theme: @infotable_theme_name
       }
       base_params[:search] = params[:search] if params[:search].is_a?(String) && params[:search].present?
       base_params[:filters] = params[:filters].to_unsafe_h if params[:filters].respond_to?(:to_unsafe_h) && params[:filters].present?

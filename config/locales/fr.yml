@@ -125,6 +125,23 @@ fr:
       failed: "Cette ligne ne peut pas être modifiée pour le moment."
       not_saved: "Les modifications n'ont pas pu être enregistrées."
 
+    aggregates:
+      sum: "Total"
+      avg: "Moy."
+      min: "Min"
+      max: "Max"
+      count: "Nombre"
+
+    scopes:
+      label: "Vues"
+
+    theme_switcher:
+      label: "Densité"
+      themes:
+        compact: "Compact"
+        default: "Par défaut"
+        comfortable: "Confortable"
+
     search:
       placeholder: "Rechercher..."
       label: "Rechercher dans le tableau"

@@ -73,6 +73,8 @@ To your `app/javascript/controllers/index.js`:
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
+import "/path/to/gem/app/assets/javascripts/infotable/controllers/theme_switcher_controller.js"
+import "/path/to/gem/app/assets/javascripts/infotable/controllers/keyboard_controller.js"
 ```
 
 **How it works:**
@@ -145,6 +147,7 @@ The installer detects Tailwind v4 and adds `@source` directives to your Tailwind
 /* InfoTable gem - Added by InfoTable installer */
 @source "../../infotable";
 @source "/path/to/gem/app/views/infotable";
+@source "/path/to/gem/app/helpers/infotable";
 @source "/path/to/gem/app/assets/javascripts/infotable";
 @source "/path/to/gem/lib/infotable/formatters";
 @source "/path/to/gem/lib/infotable/themes.rb";
@@ -326,6 +329,8 @@ or
   ```css
   @source "../../infotable";
   @source "/path/to/gem/app/views/infotable";
+  @source "/path/to/gem/app/helpers/infotable";
+@source "/path/to/gem/app/helpers/infotable";
   @source "/path/to/gem/app/assets/javascripts/infotable";
   @source "/path/to/gem/lib/infotable/formatters";
   @source "/path/to/gem/lib/infotable/themes.rb";
@@ -353,6 +358,8 @@ or
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
+  import "/path/to/gem/app/assets/javascripts/infotable/controllers/theme_switcher_controller.js"
+  import "/path/to/gem/app/assets/javascripts/infotable/controllers/keyboard_controller.js"
   ```
 - Rebuild JavaScript: `npm run build`
 - Ensure required dependencies are installed: `npm install @hotwired/stimulus sortablejs`

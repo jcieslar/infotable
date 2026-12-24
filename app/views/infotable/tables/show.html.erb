@@ -3,6 +3,9 @@
 <turbo-frame id="<%= params[:table_name] %>_content">
   <% active_filters = infotable_active_filters(@table_class, @filters, @search) %>
   <% theme = infotable_theme(@table_class) %>
+  <% if @scope %>
+    <%= render "infotable/tables/scopes", theme: theme %>
+  <% end %>
   <%= render "infotable/tables/active_filters", chips: active_filters, table_name: params[:table_name] %>
   <div<% if @pagy && !@table_class.countless? %> data-total-count="<%= @pagy.count %>"<% end %> class="relative overflow-y-auto overflow-x-auto scroll-smooth [scrollbar-width:thin] [scrollbar-color:#cbd5e1_#f1f5f9] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-slate-100 [&::-webkit-scrollbar-thumb]:bg-slate-300 [&::-webkit-scrollbar-thumb]:rounded [&::-webkit-scrollbar-thumb:hover]:bg-slate-400"
        <% if @table_class.fill_height? %>data-fill-height data-fill-offset="<%= @table_class.fill_offset %>"<% end %>
@@ -11,7 +14,7 @@
     <% if @records.any? %>
       <%# Table %>
       <%# The table controller adds the theme's pinned_cell classes to the cells of pinned columns %>
-      <table class="min-w-full <%= theme[:table] %>" data-pinned-cell-class="<%= theme[:pinned_cell] %>">
+      <table class="min-w-full <%= theme[:table] %>" data-pinned-cell-class="<%= theme[:pinned_cell] %>" data-row-focus-class="<%= theme[:row_focus] %>">
           <thead class="<%= theme[:thead] %>">
             <tr>
               <% if @table_class.checkbox_enabled? %>
@@ -86,6 +89,9 @@
           <tbody id="<%= params[:table_name] %>_tbody" class="bg-white">
             <%= render partial: "infotable/tables/table_rows", locals: { records: @records, table_class: @table_class, theme: theme } %>
           </tbody>
+          <% if @aggregates %>
+            <%= render "infotable/tables/table_footer", theme: theme %>
+          <% end %>
         </table>
 
       <%# Next page frame for infinite scroll - rendered after table %>

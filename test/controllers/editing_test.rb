@@ -98,6 +98,48 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "the query's LIMIT and OFFSET bound the rows that can be edited" do
+    bob = User.create!(name: "Bob", email: "bob@example.com", age: 50)
+
+    get edit_path(@alice, table: "oldest_edit_table", column: "age")
+    assert_response :not_found
+    patch row_path(@alice, table: "oldest_edit_table"), params: { column: "age", row: { age: "99" } }, headers: STREAM
+    assert_response :not_found
+    assert_equal 30, @alice.reload.age
+
+    patch row_path(bob, table: "oldest_edit_table"), params: { column: "age", row: { age: "60" } }, headers: STREAM
+    assert_response :success
+    assert_equal "replace", doc.at_css("turbo-stream")["action"]
+    patch row_path(bob, table: "oldest_edit_table"), params: { column: "age", row: { age: "10" } }, headers: STREAM
+    assert_response :success
+    assert_equal "remove", doc.at_css("turbo-stream")["action"], "no longer the oldest: out of the query"
+
+    get edit_path(@alice, table: "all_but_first_edit_table", column: "name")
+    assert_response :not_found
+    get edit_path(@archived, table: "all_but_first_edit_table", column: "name")
+    assert_response :success, "an OFFSET row is found"
+
+    get edit_path(bob, table: "oldest_sql_edit_table", column: "age")
+    assert_response :not_found
+    get edit_path(@alice, table: "oldest_sql_edit_table", column: "age")
+    assert_response :success
+  end
+
+  test "a grouped query with a LIMIT edits only its rows and re-renders their computed columns" do
+    busy = Author.create!(name: "Busy")
+    2.times { |i| Post.create!(author: busy, title: "Post #{i}") }
+    idle = Author.create!(name: "Idle")
+    path = ->(author) { "/infotable/tables/top_author_edit_table/rows/#{author.id}" }
+
+    get "#{path.(idle)}/edit?column=name"
+    assert_response :not_found
+
+    patch path.(busy), params: { column: "name", row: { name: "Busier" } }, headers: STREAM
+    assert_response :success
+    assert_equal "Busier", busy.reload.name
+    assert_equal "2", doc.at_css("turbo-stream template td[data-column-name=posts_n]").text.strip
+  end
+
   test "authorize_edit refusing a row is a 403 and changes nothing" do
     get edit_path(@locked)
     assert_response :forbidden
@@ -147,6 +189,75 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     frame = doc.at_css("turbo-frame#edit_users_table_row_editor")
     assert_equal [ "Name can't be blank", "Email can't be blank" ], frame.css("p[role=alert]").map { _1.text.strip }
+  end
+
+  test "a select takes only one of its options, inline and in the modal form" do
+    patch row_path(@alice), params: { column: "status", row: { status: "superadmin" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal "active", @alice.reload.status
+    frame = doc.at_css("turbo-frame#edit_users_table_inline_editor")
+    assert_equal "Status is not included in the list", frame.at_css("[role=alert]").text.strip
+
+    patch row_path(@alice), params: { row: { name: "Al", status: "superadmin", age: "31" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    @alice.reload
+    assert_equal [ "Alice", "active", 30 ], [ @alice.name, @alice.status, @alice.age ], "nothing is saved"
+    form = doc.at_css("turbo-frame#edit_users_table_row_editor form")
+    assert_equal [ "Status is not included in the list" ], form.css("p[role=alert]").map { _1.text.strip }
+    assert_equal "Al", form.at_css("input[name='row[name]']")["value"], "the other fields keep what was typed"
+    assert_equal "active", form.at_css("select[name='row[status]'] option[selected]")["value"]
+  end
+
+  test "Proc options are the ones the form shows, and blank is taken only where the select offers it" do
+    path = ->(user) { row_path(user, table: "proc_select_edit_table") }
+
+    patch path.(@alice), params: { column: "company", row: { company: "Globex" } }, headers: STREAM
+    assert_response :unprocessable_entity
+
+    patch path.(@alice), params: { column: "company", extra_company: "Globex", row: { company: "Globex" } }, headers: STREAM
+    assert_response :success
+    assert_equal "Globex", @alice.reload.company
+
+    patch path.(@alice), params: { column: "company", row: { company: "Acme" } }, headers: STREAM
+    assert_response :success, "the value of a [label, value] pair"
+    assert_equal "Acme", @alice.reload.company
+
+    patch path.(@alice), params: { column: "company", row: { company: "" } }, headers: STREAM
+    assert_response :unprocessable_entity, "a select with a value offers no blank"
+
+    nobody = User.create!(name: "Nobody", email: "nobody@example.com")
+    get edit_path(nobody, table: "proc_select_edit_table", column: "company")
+    assert doc.at_css("select[name='row[company]'] option[value='']"), "an empty attribute offers a blank"
+    patch path.(nobody), params: { column: "company", row: { company: "" } }, headers: STREAM
+    assert_response :success
+
+    patch path.(nobody), params: { column: "status", row: { status: "" } }, headers: STREAM
+    assert_response :unprocessable_entity, "a required select takes no blank"
+
+    get edit_path(@alice, table: "proc_select_edit_table", column: "status")
+    assert_response :success
+    select = doc.at_css("select[name='row[status]'][required]")
+    assert_equal [ "", "active", "inactive" ], select.css("option").map { _1["value"] }, "a required select keeps its blank placeholder"
+  end
+
+  test "a number too large for its column is an error on the attribute, inline and in the modal form" do
+    json = STREAM.merge("Content-Type" => "application/json")
+
+    patch row_path(@alice), params: { column: "age", row: { age: 1e30 } }.to_json, headers: json
+
+    assert_response :unprocessable_entity
+    assert_equal 30, @alice.reload.age
+    assert_equal "Age is invalid", doc.at_css("turbo-frame#edit_users_table_inline_editor [role=alert]").text.strip
+
+    patch row_path(@alice), params: { row: { name: "Al", age: 1e30 } }.to_json, headers: json
+
+    assert_response :unprocessable_entity
+    assert_equal [ "Alice", 30 ], [ @alice.reload.name, @alice.age ], "nothing is saved"
+    form = doc.at_css("turbo-frame#edit_users_table_row_editor form")
+    assert_equal [ "Age is invalid" ], form.css("p[role=alert]").map { _1.text.strip }
+    assert_equal "Al", form.at_css("input[name='row[name]']")["value"]
   end
 
   test "on_update decides how the row is saved" do

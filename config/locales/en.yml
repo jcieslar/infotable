@@ -125,6 +125,23 @@ en:
       failed: "This row cannot be edited right now."
       not_saved: "The changes could not be saved."
 
+    aggregates:
+      sum: "Sum"
+      avg: "Avg"
+      min: "Min"
+      max: "Max"
+      count: "Count"
+
+    scopes:
+      label: "Views"
+
+    theme_switcher:
+      label: "Density"
+      themes:
+        compact: "Compact"
+        default: "Default"
+        comfortable: "Comfortable"
+
     search:
       placeholder: "Search..."
       label: "Search table"

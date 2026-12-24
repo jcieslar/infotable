@@ -118,6 +118,6 @@ class InstallGeneratorTest < Rails::Generators::TestCase
 
   test "the controllers the generator registers exist in the engine" do
     root = File.expand_path("../../app/assets/javascripts/infotable/controllers", __dir__)
-    %w[table_controller drawer_controller editor_controller].each { assert File.exist?("#{root}/#{_1}.js"), "#{_1}.js missing" }
+    %w[table_controller drawer_controller editor_controller theme_switcher_controller keyboard_controller].each { assert File.exist?("#{root}/#{_1}.js"), "#{_1}.js missing" }
   end
 end

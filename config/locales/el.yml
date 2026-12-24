@@ -125,6 +125,23 @@ el:
       failed: "Αυτή η γραμμή δεν μπορεί να επεξεργαστεί αυτή τη στιγμή."
       not_saved: "Δεν ήταν δυνατή η αποθήκευση των αλλαγών."
 
+    aggregates:
+      sum: "Σύνολο"
+      avg: "Μ.Ο."
+      min: "Ελάχ."
+      max: "Μέγ."
+      count: "Πλήθος"
+
+    scopes:
+      label: "Προβολές"
+
+    theme_switcher:
+      label: "Πυκνότητα"
+      themes:
+        compact: "Συμπαγές"
+        default: "Προεπιλογή"
+        comfortable: "Άνετο"
+
     search:
       placeholder: "Αναζήτηση..."
       label: "Αναζήτηση στον πίνακα"

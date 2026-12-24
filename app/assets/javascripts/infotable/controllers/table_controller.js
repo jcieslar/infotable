@@ -103,20 +103,23 @@ export default class extends Controller {
     this.observeRows()
   }
 
-  // Rows added to a laid-out table (infinite scroll appends a page, a stream replaces a row) get
-  // the column order, visibility, widths and pins of the rows already there. Only the new rows
-  // are touched, so a long scrolled list does not get slower with every page.
+  // Rows added to a laid-out table (infinite scroll appends a page, a stream replaces a row or the
+  // footer) get the column order, visibility, widths and pins of the rows already there. Only the
+  // new rows are touched, so a long scrolled list does not get slower with every page.
   observeRows() {
-    const tbody = this.columnTable()?.tBodies[0]
+    const table = this.columnTable()
     this.rowObserver ??= new MutationObserver(records => this.layOutAddedRows(records))
     this.rowObserver.disconnect()
-    if (tbody) this.rowObserver.observe(tbody, { childList: true })
+    if (!table) return
+    this.rowObserver.observe(table, { childList: true }) // a replaced <tfoot>
+    if (table.tBodies[0]) this.rowObserver.observe(table.tBodies[0], { childList: true })
   }
 
   // The observer's work, also called by code that needs a row it just inserted laid out now (the
   // editor, before it focuses the saved row): taking the pending records lays each row out once
   layOutAddedRows(records = this.rowObserver?.takeRecords() || []) {
-    const rows = records.flatMap(record => Array.from(record.addedNodes)).filter(node => node.nodeName === "TR")
+    const rows = records.flatMap(record => Array.from(record.addedNodes))
+      .flatMap(node => node.nodeName === "TR" ? [node] : node.nodeName === "TFOOT" ? Array.from(node.rows) : [])
     if (rows.length > 0) this.applyColumnLayout(rows)
   }
 
@@ -201,7 +204,7 @@ export default class extends Controller {
 
     const framePath = new URL(frame.src, window.location.href)
     for (const [key, value] of framePath.searchParams) {
-      if (value === "" || key === "format" || key === "table_name") continue
+      if (value === "" || key === "format" || key === "table_name" || key === "theme") continue
       if (key === "page" && value === "1") continue
       next.searchParams.append(this.toUrlKey(key), value)
     }
@@ -263,6 +266,7 @@ export default class extends Controller {
     params.delete("page")
     params.delete("per_page")
     params.delete("format")
+    params.delete("theme")
     params.sort()
     const scope = params.toString()
 
@@ -614,8 +618,8 @@ export default class extends Controller {
         })
       }
 
-      // Reorder cells in each row
-      const rows = onlyRows || table.querySelectorAll("tbody tr")
+      // Reorder cells in each row (the footer's too)
+      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
       rows.forEach(row => {
         const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
         const cellMap = new Map()
@@ -725,7 +729,7 @@ export default class extends Controller {
       })
 
       // One pass over the cells: hide/show each by its column
-      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name]")
+      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name], tfoot td[data-column-name]")
       cells.forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
@@ -807,7 +811,7 @@ export default class extends Controller {
     currentUrl.searchParams.forEach((value, key) => {
       if (key.startsWith('filters[')) {
         params.set(key, value)
-      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search') {
+      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search' || key === 'scope') {
         params.set(key, value)
       }
     })
@@ -1071,7 +1075,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = onlyRows || table.querySelectorAll("tbody tr")
+      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)

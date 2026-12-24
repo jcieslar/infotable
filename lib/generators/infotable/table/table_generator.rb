@@ -13,6 +13,7 @@ module Infotable
       class_option :sort, type: :string, desc: "Default sort as column:direction, e.g. created_at:desc"
       class_option :toolbar, type: :string, desc: "Toolbar mode: header or rail"
       class_option :theme, type: :string, desc: "Theme: default, compact, comfortable or a registered one"
+      class_option :theme_switcher, type: :boolean, default: false, desc: "Users pick compact, default or comfortable in the drawer"
       class_option :row_click, type: :boolean, default: false, desc: "Clicking a row opens its row_link"
       class_option :infinite_scroll, type: :boolean, default: false, desc: "Infinite scroll instead of pages"
       class_option :countless, type: :boolean, default: false, desc: "Skip the total count (big tables)"
@@ -20,6 +21,8 @@ module Infotable
       class_option :authorize, type: :string, desc: "Ruby expression over `controller` that decides who sees the table"
       class_option :editable, type: :array, default: [], desc: "Columns users can edit in the table"
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
+      class_option :scopes, type: :string, desc: "An enum column: a scope tab for each of its values, plus All"
+      class_option :aggregate, type: :array, default: [], desc: "Footer totals as column:function (#{Infotable::Base::AGGREGATES.join(', ')}), e.g. price:sum"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -82,9 +85,33 @@ module Infotable
             enum_values: enum_values,
             searchable: %i[string text].include?(column.type) && enum_values.nil?,
             primary_key: name == @model.primary_key.to_s,
-            editable: options[:editable].include?(name) && name != @model.primary_key.to_s
+            editable: options[:editable].include?(name) && name != @model.primary_key.to_s,
+            aggregate: aggregates[name]
           }
         end
+      end
+
+      # --aggregate=price:sum quantity:avg => { "price" => :sum, "quantity" => :avg }; unknown functions are skipped
+      def aggregates
+        @aggregates ||= options[:aggregate].each_with_object({}) do |pair, totals|
+          column, function = pair.to_s.split(":", 2)
+          if Infotable::Base::AGGREGATES.map(&:to_s).include?(function)
+            totals[column] = function.to_sym
+          else
+            say_status :skip, "--aggregate #{pair}: use column:function with one of #{Infotable::Base::AGGREGATES.join(', ')}", :yellow
+          end
+        end
+      end
+
+      # --scopes=status: `scope :all` and a tab per value of the enum
+      def scope_lines
+        column = options[:scopes].to_s
+        return [] if column.empty?
+
+        values = @model.respond_to?(:defined_enums) ? @model.defined_enums[column]&.keys : nil
+        return say_status(:skip, "--scopes #{column}: not an enum of #{class_name}", :yellow) && [] unless values
+
+        [ "scope :all", *values.map { "scope #{_1.to_sym.inspect} do |query| query.where(#{column}: #{_1.inspect}) end" } ]
       end
 
       # belongs_to associations become commented hints: they need a join the app has to choose
@@ -99,6 +126,7 @@ module Infotable
         lines = []
         lines << "toolbar :#{options[:toolbar]}" if options[:toolbar].present?
         lines << "theme #{options[:theme].to_sym.inspect}" if options[:theme].present? && options[:theme] != "default"
+        lines << "theme_switcher" if options[:theme_switcher]
         lines << "infinite_scroll true" if options[:infinite_scroll]
         lines << "countless" if options[:countless]
         lines << "checkbox_column" if options[:checkbox]

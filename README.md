@@ -9,12 +9,15 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ✨ **Server-side operations** - Filtering, sorting, searching, pagination all on the backend
 - ⚡ **No page reloads** - Built with Hotwire (Turbo + Stimulus)
 - 🎨 **Pure Tailwind CSS** - Beautiful, modern UI using only Tailwind utility classes (no custom CSS!)
-- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; see [Themes & styling](#themes--styling)
+- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; `theme_switcher` lets users pick; see [Themes & styling](#themes--styling)
 - 🔧 **Highly customizable** - Easy to override defaults and add custom formatters
 - 📦 **Works with any bundler** - Importmap, esbuild, webpack, vite—we support them all
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
 - ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
+- ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
+- 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
+- 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
 ## Quick Start
@@ -131,6 +134,7 @@ Infotable.configure do |config|
 
   # Look of every table (a table can pick its own with `theme`)
   config.theme = :default  # :default, :compact, :comfortable or a registered theme
+  config.theme_switcher = false  # true: users pick compact / default / comfortable per table
 end
 ```
 
@@ -159,6 +163,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `url_state` | Boolean | `true` | Mirror search, filters, sort and page in the address bar (override per table with `url_state false`) |
 | `max_filter_options` | Integer | `500` | Cap on `<option>`s in a select filter (`nil` = no cap) |
 | `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
+| `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
 `turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
 
@@ -326,6 +331,7 @@ column :products_count,
 | `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and the CSV export) |
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
 | `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
+| `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
 
 #### Column Types
 
@@ -388,9 +394,30 @@ Filter types are inferred from the column type or set with `filter_type:`.
 
 Filters, search and sort survive pagination, per-page changes and CSV export.
 
+#### Scope tabs
+
+Tabs above the rows, each a named narrowing of the query (like "All / Active / Archived"):
+
+```ruby
+scope :all                                                   # no block: every row
+scope :active, label: "Active", default: true do |query|
+  query.where(active: true)
+end
+scope :mine do |query, controller|                           # the block also gets the controller
+  query.where(owner: controller.current_user)
+end
+scope_counts false                                           # tabs without row counts
+```
+
+- The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
+- Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
+- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count.
+- Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
+- Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
+
 #### Table state in the URL
 
-Search, filters, sort, page and page size are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
+Search, filters, sort, page, page size and scope tab are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
 
 #### Column widths, colors, small screens
 
@@ -582,6 +609,21 @@ end
 
 `row_size :slim / :mid / :default` replaces the `header_padding`, `cell_padding` and `text_size` slots; slots you name in `theme` win over it. Subclasses inherit the theme, its replaced slots and `row_size`.
 
+### Letting users pick a theme
+
+```ruby
+class OrdersTable < Infotable::Base
+  theme_switcher                        # compact, default and comfortable
+  # theme_switcher :default, :brand     # or the themes you name (registered ones too)
+end
+```
+
+The Columns tab of the drawer gets a "Density" choice. The browser remembers it per table (`localStorage`, key `infotable_theme_<table>`) and sends it as `?theme=` with every request of the table: pages, sorting, filters, infinite scroll, editing and footer totals render in it. The server only accepts registered theme names; anything else renders the table's own theme. The page around the rows (header bar, toolbar buttons, search box, dialog) switches in the browser, from the classes of the offered themes. Until the user picks one, the table shows its own theme (or the `theme:` of the [view helper](#available-options)). The choice replaces the theme and `row_size`; slots the table replaced in `theme` still apply. `config.theme_switcher = true` gives every table the switcher.
+
+With the switcher the table's frame starts `loading="lazy"`, and the `infotable--theme-switcher` Stimulus controller (registered by the installer; manual setups: see [Installation](#installation)) applies the stored choice before the frame loads, so the table renders once.
+
+On one page you can also pick the theme for one rendering: `<%= infotable :orders_table, theme: :compact %>`.
+
 ### Your own theme
 
 Register it once and use it like a built-in one. `base:` (default `:default`) gives every slot you leave out:
@@ -609,7 +651,10 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `th`, `th_bg`, `header_padding` | Header labels, header cell background (also behind the select-all checkbox), header cell padding |
 | `row` | Each `<tr>`: rules, hover, stripes |
 | `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
-| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
+| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes, keyboard focus) |
+| `row_focus` | A row focused from the keyboard (`focus-visible:` classes; the [keyboard controller](#keyboard-navigation) adds them to the rows) |
+| `scope_bar`, `scope_tab`, `scope_tab_active`, `scope_count` | The [scope tabs](#scope-tabs): the bar, a tab, the current tab, the row count in a tab |
+| `footer`, `footer_label` | Footer total cells (an opaque background: the footer sticks over the rows) and the "Sum" / "Avg" label of a total |
 | `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
 | `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |
 | `editable_cell`, `cell_editor`, `editor_error` | An editable cell (hover, focus ring), the field that replaces its content while editing (its negative margins line the text up with the cell's), the error under it |
@@ -935,7 +980,7 @@ config.autofilter = false # Require "Apply Filters" button click
 | `per_page_options` | Array | Override per page options |
 | `drawer_position` | Symbol | Override drawer position |
 | `drawer_width` | String | Override drawer width |
-| `theme` | Symbol | Not applied yet: set `theme` in the table class or `config.theme` |
+| `theme` | Symbol | This rendering's theme (a registered name; unknown names raise `ArgumentError`). It replaces the table's theme and `row_size`, its replaced slots still apply. With the [theme switcher](#letting-users-pick-a-theme) it is the starting point until the user picks one |
 
 ---
 
@@ -1022,6 +1067,21 @@ Users can also pin/unpin columns via the UI.
 
 Table headers remain visible while scrolling through table content.
 
+### Keyboard navigation
+
+Every table can be used from the keyboard. Tab reaches one row (the rest are skipped, so the table is a single stop); then:
+
+| Key | On a row | On an editable cell |
+|-----|----------|---------------------|
+| Up / Down | Previous / next row | Same column in the previous / next row |
+| Home / End, PageUp / PageDown | First / last row, a screenful up / down | |
+| Right / Left | Into the row's first editable cell | Next / previous editable cell (Left from the first goes back to the row) |
+| Enter | Follows the `row_link`, or fires `infotable:row-click` (`row_click`); Ctrl/Cmd+Enter opens the link in a new tab | Edits the cell (F2 too, see [Editing](#editing)) |
+| Space | Ticks the row's checkbox | |
+| Escape | Leaves the table | Back to the row |
+
+`/` anywhere in the table (outside a field) jumps to the search box, opening the drawer with `toolbar :rail`; Escape there goes back to the row you were on. The focused row is outlined with the theme's `row_focus` [slot](#slots); the row stays clear of the sticky header and footer as it scrolls into view. The `infotable--keyboard` Stimulus controller does this; the installer registers it (manual setups: see [Installation](#installation)).
+
 ### Export to CSV
 
 Built-in CSV export with:
@@ -1029,6 +1089,24 @@ Built-in CSV export with:
 - Current sort order
 - Only visible columns
 - All pages (not just current)
+
+### Footer totals
+
+`aggregate:` puts a total under a column, in a footer that stays at the bottom of the rows area:
+
+```ruby
+column :total, type: :decimal, formatter: :currency, aggregate: :sum
+column :quantity, type: :integer, aggregate: :avg
+column :shipped_at, type: :datetime, formatter: :date, aggregate: :max
+column :email, aggregate: :count        # rows with an email (NULLs are not counted)
+```
+
+- The totals cover every row that matches the current filters, search and scope, not just the page on screen. They come from one SQL query per load: the table's query becomes a sub-select and each total is `SUM(...)`, `AVG(...)` and so on over it. A query that picks its rows with `limit` keeps its order, so a "top 10" table totals those 10.
+- The value goes through the column's formatter (a Proc formatter gets `nil` as the record), except `:count`, which is a plain number. An average of a column without a formatter is rounded to 2 decimals.
+- Plain columns are aggregated as `table.column`, `sql:` columns by their expression, and `virtual:` columns of a grouped query by their alias (so `aggregate: :sum` on a `COUNT(...)` column adds up the groups). `query_sql` tables work the same way. A `value:` or action column needs `sql:`, or the table definition raises `ArgumentError`.
+- Cost: the query reads every matching row on each load of the table (pages and sorting too), like the page total does. On 100,000 rows it took about 12 ms on PostgreSQL and 6 ms on SQLite (a full scan; filters that use an index make it cheaper).
+- The footer cells follow the user's column order, visibility, widths and pins. After an inline or modal edit the footer is reloaded (`GET tables/:table_name/footer` with the table's filters), so the totals stay right. The CSV export has no totals row.
+- Styling: the `footer` and `footer_label` [theme slots](#slots).
 
 ---
 
@@ -1057,7 +1135,7 @@ end
 | `editable:` key | Default | |
 |-----|---------|---|
 | `as` | From the column type: `:text` columns get a textarea, `:boolean` a checkbox, `:date`/`:datetime` date pickers, numbers (`:integer`, `:decimal`, `:currency`, `:percent`...) a number field, columns with `filter_options` a select, the rest a text field | `:text`, `:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime` |
-| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view |
+| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view. A save with any other value is refused |
 | `attribute` | The column name | The record attribute written. Needed for `virtual`, `value:` and action columns |
 | `required` | `false` | The browser asks for a value before saving |
 | `input` | `{}` | Extra HTML attributes of the field (`maxlength`, `min`, `step`, `placeholder`...) |
@@ -1077,9 +1155,12 @@ document.addEventListener("infotable:row-updated", (event) => console.log(event.
 **Security.** Editing uses two engine routes, `GET /tables/:table_name/rows/:id/edit` and `PATCH /tables/:table_name/rows/:id`, with the checks in this order:
 
 1. The table's `authorize` (403).
-2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping), so a row the user cannot see in the table is a 404.
+2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping, and its `limit` / `offset`), so a row the user cannot see in the table is a 404.
 3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
 4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
+5. A select takes only one of its `options` (a Proc is run again for the save, in the same view context as for the form), and blank only where the select offers a blank option (the attribute is empty and the select is not `required`). Any other value is a 422 with an error on the attribute ("is not included in the list") and nothing is saved.
+
+These checks guard the form, not your data: keep the model's own validations (`inclusion`, `numericality`, `presence`...), because other code paths write the same records.
 
 The forms carry Rails' CSRF token, so the host app's forgery protection applies. Without `authorize_edit` every user who passes `authorize` can edit every row they can see.
 

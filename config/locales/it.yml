@@ -125,6 +125,23 @@ it:
       failed: "Questa riga non può essere modificata ora."
       not_saved: "Impossibile salvare le modifiche."
 
+    aggregates:
+      sum: "Somma"
+      avg: "Media"
+      min: "Min"
+      max: "Max"
+      count: "Conteggio"
+
+    scopes:
+      label: "Viste"
+
+    theme_switcher:
+      label: "Densità"
+      themes:
+        compact: "Compatto"
+        default: "Predefinito"
+        comfortable: "Comodo"
+
     search:
       placeholder: "Cerca..."
       label: "Cerca nella tabella"

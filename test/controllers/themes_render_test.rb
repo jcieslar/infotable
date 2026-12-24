@@ -41,7 +41,8 @@ class ThemesRenderTest < ActionDispatch::IntegrationTest
     assert_equal tokens("infotable-row group relative border-t border-gray-100 first:border-t-0 hover:bg-gray-50 transition-colors duration-150"),
                  classes(doc.at_css("tbody tr"))
     assert_equal tokens("px-6 py-3.5 w-10 bg-gray-50 sticky top-0 z-20"), classes(doc.at_css("thead th:first-child"))
-    assert_equal "!bg-white group-hover:!bg-gray-50", doc.at_css("table")["data-pinned-cell-class"]
+    # a keyboard-focused row (infotable--keyboard) tints its pinned cells too
+    assert_equal "!bg-white group-hover:!bg-gray-50 group-focus-visible:!bg-indigo-50", doc.at_css("table")["data-pinned-cell-class"]
   end
 
   test "each theme's classes reach the table frame" do
@@ -55,6 +56,7 @@ class ThemesRenderTest < ActionDispatch::IntegrationTest
       assert_empty tokens(theme[:row]) - classes(doc.at_css("tbody tr")), "#{name} row"
       assert_empty tokens(theme[:thead]) - classes(doc.at_css("thead")), "#{name} thead"
       assert_equal theme[:pinned_cell], doc.at_css("table")["data-pinned-cell-class"], "#{name} pinned cells"
+      assert_equal theme[:row_focus], doc.at_css("table")["data-row-focus-class"], "#{name} focused row"
       assert_empty tokens(theme[:page_current]) - classes(doc.at_css("[aria-current=page]")), "#{name} current page"
       assert_empty tokens(theme[:pagination_select]) - classes(doc.at_css("select[id^=per_page_]")), "#{name} per page"
     end
@@ -91,7 +93,7 @@ class ThemesRenderTest < ActionDispatch::IntegrationTest
   test "the theme is resolved once per render, not per row" do
     calls = 0
     resolve = CompactUsersTable.method(:table_theme)
-    CompactUsersTable.stub(:table_theme, -> { calls += 1; resolve.call }) do
+    CompactUsersTable.stub(:table_theme, ->(name = nil) { calls += 1; resolve.call(name) }) do
       frame(:compact_users_table, per_page: 3)
     end
 

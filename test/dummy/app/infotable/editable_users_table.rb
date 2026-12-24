@@ -1,5 +1,6 @@
 # The /editing page, inline: double-click a cell, or focus it and press Enter or F2, to edit it in
 # place. Enter or leaving the field saves, Escape cancels; selects save when you pick an option.
+# The footer totals (aggregate:) follow the edits.
 class EditableUsersTable < Infotable::Base
   query { User.all }
 
@@ -11,8 +12,8 @@ class EditableUsersTable < Infotable::Base
   column :status, label: "Status", type: :badge, sortable: true, formatter: :badge,
                   formatter_options: { colors: { active: "green", inactive: "gray", pending: "yellow" } },
                   editable: { options: %w[active inactive pending] }
-  column :age, label: "Age", type: :integer, sortable: true, editable: { input: { min: 0, max: 130 } }
-  column :salary, label: "Salary", type: :decimal, sortable: true, formatter: :currency, editable: true
+  column :age, label: "Age", type: :integer, sortable: true, editable: { input: { min: 0, max: 130 } }, aggregate: :avg
+  column :salary, label: "Salary", type: :decimal, sortable: true, formatter: :currency, editable: true, aggregate: :sum, width: "160px"
   column :created_at, label: "Joined", type: :datetime, sortable: true, formatter: :date, formatter_options: { format: :short }
 
   checkbox_column

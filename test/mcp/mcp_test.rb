@@ -55,6 +55,38 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/^  theme :comfortable$/, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover footer totals" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["column_options"], "aggregate"
+    assert_equal %w[sum avg min max count], dsl["aggregates"]
+
+    products = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "ProductsTable" }
+    assert_equal({ "name" => "count", "price" => "avg", "cost" => "sum" }, products["aggregates"])
+
+    question = payload(call(Infotable::Mcp::TableOptions, model: "Product"))["questions"].find { _1["param"] == "aggregate" }
+    assert_includes question["choices"], "price"
+    assert_not_includes question["choices"], "name"
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Product", only: %w[name price], aggregate: %w[price:sum]))["code"]
+    assert_match(/column :price,.*?aggregate: :sum\n/m, code)
+  end
+
+  test "describe_dsl, list_tables, table_options and generate_table cover the theme switcher" do
+    assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "theme_switcher"
+    tables = payload(call(Infotable::Mcp::ListTables)).index_by { _1["class"] }
+    assert_equal %w[compact default comfortable], tables["SwitchableUsersTable"]["theme_switcher"]
+    assert_equal [], tables["UsersTable"]["theme_switcher"]
+    assert payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].any? { _1["param"] == "theme_switcher" }
+    assert_match(/^  theme_switcher$/, payload(call(Infotable::Mcp::GenerateTable, model: "Post", only: %w[title], theme_switcher: true))["code"])
+  end
+
+  test "describe_dsl and list_tables cover scope tabs" do
+    assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "scope"
+    users = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "UsersTable" }
+    assert_equal %w[all active inactive pending], users["scopes"]
+    assert_not payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].any? { _1["param"] == "scopes" } # Post has no enum
+  end
+
   test "describe_dsl, list_tables, table_options and generate_table cover editing" do
     dsl = payload(call(Infotable::Mcp::DescribeDsl))
     assert_includes dsl["column_options"], "editable"

@@ -92,6 +92,36 @@ class EditUsersTable < Infotable::Base
   column :company
 end
 
+# Select options from a Proc run in the view context (params here), for the form and for the check of a save
+class ProcSelectEditTable < Infotable::Base
+  query { User.all }
+  edit_mode :both
+  column :company, editable: { options: -> { [ [ "Acme Corp", "Acme" ], params[:extra_company] ].compact } }
+  column :status, editable: { options: %w[active inactive], required: true }
+end
+
+# The query's own LIMIT and OFFSET bound which rows can be edited
+class OldestEditTable < Infotable::Base
+  query { User.where.not(age: nil).order(age: :desc).limit(1) }
+  column :age, type: :integer, editable: true
+end
+
+class AllButFirstEditTable < Infotable::Base
+  query { User.order(:id).offset(1) }
+  column :name, editable: true
+end
+
+class TopAuthorEditTable < Infotable::Base
+  query { Author.left_joins(:posts).group("authors.id").select("authors.*, COUNT(posts.id) AS posts_n").order("posts_n DESC").limit(1) }
+  column :name, editable: true
+  column :posts_n, type: :integer, virtual: true, virtual_sql: "COUNT(posts.id)"
+end
+
+class OldestSqlEditTable < Infotable::Base
+  query_sql "SELECT u.* FROM users u WHERE u.age IS NOT NULL ORDER BY u.age DESC LIMIT 1", model: User
+  column :age, type: :integer, editable: true
+end
+
 class GuardedEditTable < Infotable::Base
   query { User.all }
   authorize { |controller| controller.params[:let_me_in] == "1" }
@@ -121,4 +151,47 @@ class SqlEditTable < Infotable::Base
   column :name
   column :age, type: :integer, editable: true
   column :double_age, type: :integer
+end
+
+# Footer totals over every page: 3 users of create_users, 2 per page
+class TotalsTable < Infotable::Base
+  query { User.all }
+  per_page 2
+  default_sort :name
+  checkbox_column
+  column :name, sortable: true, searchable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[active inactive pending]
+  column :salary, type: :decimal, formatter: :currency, aggregate: :sum
+  column :age, type: :integer, aggregate: :avg
+  column :email, aggregate: :count
+  column :score, type: :decimal, formatter: ->(value, _record) { "~#{value}" }, aggregate: :max
+end
+
+class GuardedTotalsTable < Infotable::Base
+  query { User.all }
+  authorize { |controller| controller.params[:let_me_in] == "1" }
+  column :salary, type: :decimal, aggregate: :sum
+end
+
+# Scope tabs: Alice is active (Acme), Bob inactive (Globex), Carol pending (no company)
+class ScopedUsersTable < Infotable::Base
+  query { User.all }
+  per_page 1
+  default_sort :name
+  checkbox_column
+  scope :all
+  scope :active, default: true do |query| query.where(status: "active") end
+  scope :others, label: "Not active" do |query| query.where.not(status: "active") end
+  scope :company do |query, controller| query.where(company: controller.params[:company_of_user]) end
+  column :name, sortable: true, searchable: true, editable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[active inactive pending]
+  column :salary, type: :decimal, aggregate: :sum
+end
+
+class CountlessScopedTable < ScopedUsersTable
+  countless
+end
+
+class UncountedScopedTable < ScopedUsersTable
+  scope_counts false
 end

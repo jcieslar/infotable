@@ -17,7 +17,8 @@ module Infotable
     end
 
     def update
-      if @table_class.update_record(@record, row_params, self)
+      attributes = row_params
+      if options_valid?(attributes) && save(attributes)
         render turbo_stream: row_stream
       else
         @record.errors.add(:base, t("infotable.editing.not_saved")) if @record.errors.empty?
@@ -48,17 +49,57 @@ module Infotable
       head :forbidden unless @table_class.edit_authorized?(self, @record)
     end
 
-    # The table's query with its preloads: the same rows, scoped the same way, as the table shows
+    # The table's query with its preloads: the same rows, scoped the same way, as the table shows.
+    # find_by would replace the query's LIMIT and apply its OFFSET to the one row, so a query with
+    # either is read as a sub-select aliased as the model's table (like query_sql).
     def find_row(id)
       query = @table_class.base_query(self)
+      query = rows_of(query) if query.limit_value || query.offset_value
       query = query.preload(*@table_class.preloads) if @table_class.preloads.any?
       query.find_by(query.model.primary_key => id)
+    end
+
+    def rows_of(query)
+      model = query.model
+      preloads = query.preload_values + query.includes_values
+      rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
+      preloads.any? ? rows.preload(*preloads) : rows
     end
 
     # The editable attributes (only the edited cell's one for an inline edit); anything else is dropped
     def row_params
       attributes = (@column ? [ @column ] : @columns).map { |column| column[:editor].attribute }
       params.expect(row: attributes).to_h
+    end
+
+    # A select takes only one of the options its form shows, and blank only where the form offers a
+    # blank and does not require a value. Anything else is an error on the attribute and nothing is
+    # saved; the form comes back with the other fields as they were sent.
+    def options_valid?(attributes)
+      (@column ? [ @column ] : @columns).each do |column|
+        editor = column[:editor]
+        next unless editor.as == :select && attributes.key?(editor.attribute)
+
+        value = attributes[editor.attribute].to_s
+        next if helpers.infotable_editor_option_values(editor).include?(value)
+        next if value.empty? && !editor.input[:required] && helpers.infotable_editor_blank?(editor, @record)
+
+        @record.errors.add(editor.attribute, :inclusion, value: value)
+      end
+      return true if @record.errors.empty?
+
+      @record.assign_attributes(attributes.except(*@record.errors.attribute_names))
+      false
+    end
+
+    # A number too large for its column (age=1e30) fails the save with an error on that attribute
+    def save(attributes)
+      @table_class.update_record(@record, attributes, self)
+    rescue ActiveModel::RangeError
+      attributes.each_key do |name|
+        @record.errors.add(name, :invalid) unless @record.class.type_for_attribute(name).serializable?(@record.read_attribute(name))
+      end
+      false
     end
 
     # The row re-read through the table's query (computed columns change too), or removed when

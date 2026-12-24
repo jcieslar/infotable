@@ -22,12 +22,15 @@ module Infotable
     end
 
     # A cursor lives in a transaction; FETCH must not be answered from the query cache, which
-    # would hand back the first batch forever
+    # would hand back the first batch forever. The transaction is open for the whole download and
+    # idle while a slow client reads a batch, so a server's idle_in_transaction_session_timeout
+    # is lifted for it (SET LOCAL ends with the transaction).
     def cursor_batches(relation, size, connection)
       model = relation.model
       cursor = connection.quote_column_name("infotable_batches_#{SecureRandom.hex(6)}")
       model.uncached do
         connection.transaction do
+          connection.execute("SET LOCAL idle_in_transaction_session_timeout = 0")
           connection.execute("DECLARE #{cursor} NO SCROLL CURSOR FOR #{relation.to_sql}")
           loop do
             records = model.find_by_sql("FETCH FORWARD #{size} FROM #{cursor}")

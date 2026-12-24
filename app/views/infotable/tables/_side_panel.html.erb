@@ -26,8 +26,10 @@
              name="search"
              placeholder="<%= t('infotable.search.placeholder') %>"
              aria-label="<%= t('infotable.search.label') %>"
+             aria-keyshortcuts="/"
              data-action="input->infotable--table#search"
-             class="w-full <%= infotable_theme(table_class)[:search] %>">
+             data-infotable-slot="search"
+             class="w-full <%= (local_assigns[:theme] || infotable_theme(table_class))[:search] %>">
     </div>
   <% end %>
 
@@ -70,6 +72,7 @@
   <div data-infotable--drawer-target="tabContent"
        data-tab="columns"
        class="<%= table_class.filterable_columns.any? ? 'hidden' : '' %> flex-1 overflow-y-auto">
-    <%= render "infotable/tables/column_visibility", table_name: table_name, table_class: table_class %>
+    <%= render "infotable/tables/column_visibility", table_name: table_name, table_class: table_class,
+                                                     theme_name: local_assigns[:theme_name], switcher_themes: local_assigns[:switcher_themes] || [] %>
   </div>
 </div>

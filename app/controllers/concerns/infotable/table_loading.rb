@@ -7,6 +7,7 @@ module Infotable
     included do
       before_action :load_table_class
       before_action :authorize_table
+      before_action :load_theme_name
     end
 
     private
@@ -19,6 +20,13 @@ module Infotable
 
     def authorize_table
       head :forbidden unless @table_class.authorized?(self)
+    end
+
+    # ?theme= renders this request with another registered theme (the theme switcher, `infotable theme:`);
+    # anything else is ignored. The views read it through `infotable_theme` and keep it in their links.
+    def load_theme_name
+      requested = params[:theme]
+      @infotable_theme_name = Infotable::Themes.names.find { _1.to_s == requested } if requested.is_a?(String)
     end
   end
 end

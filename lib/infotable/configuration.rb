@@ -15,7 +15,8 @@ module Infotable
                   :parent_controller,
                   :max_filter_options,
                   :url_state,
-                  :max_select_all
+                  :max_select_all,
+                  :theme_switcher
     attr_reader :themes # themes added with register_theme, by name (built-ins: Infotable::Themes::BUILT_IN)
 
     def initialize
@@ -25,6 +26,7 @@ module Infotable
       @drawer_width = "26rem"
       @theme = :default # :default, :compact, :comfortable or a registered theme; a table's own `theme` wins
       @themes = {}
+      @theme_switcher = false # true: every table gets the compact / default / comfortable switcher (`theme_switcher`)
       @turbo_enabled = true # no effect yet
       @pagination_gem = :pagy # no effect yet; Pagy is the only backend
       @table_min_height = "400px"
