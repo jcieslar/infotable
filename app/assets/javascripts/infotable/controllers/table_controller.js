@@ -995,6 +995,8 @@ export default class extends Controller {
       }
 
       let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+      // Pinned cells need an opaque background that follows the row (hover, stripes): the theme's pinned_cell
+      const pinnedCellClasses = (table.dataset.pinnedCellClass || "").split(/\s+/).filter(Boolean)
 
       // Columns the user never pinned/unpinned fall back to the table's `pinned:` default
       headers.forEach(header => {
@@ -1054,7 +1056,7 @@ export default class extends Controller {
         header.style.backgroundClip = ''
         header.style.boxShadow = ''
         header.querySelectorAll('[data-pin-icon]').forEach(icon => icon.remove())
-        header.classList.remove('infotable-pinned-left', 'infotable-pinned-right', '!bg-gray-50')
+        header.classList.remove('infotable-pinned-left', 'infotable-pinned-right')
       })
 
       rows.forEach(row => {
@@ -1074,7 +1076,7 @@ export default class extends Controller {
           cell.style.removeProperty('opacity')
           cell.style.backgroundClip = ''
           cell.style.boxShadow = ''
-          cell.classList.remove('infotable-pinned-left', 'infotable-pinned-right', '!bg-white', 'group-hover:!bg-gray-50')
+          cell.classList.remove('infotable-pinned-left', 'infotable-pinned-right', ...pinnedCellClasses)
         })
       })
 
@@ -1118,7 +1120,7 @@ export default class extends Controller {
 
           // Set all styles at once via setAttribute (most aggressive method)
           header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-left', '!bg-gray-50')
+          header.classList.add('infotable-pinned-left')
           this.addPinIcon(header, 'left')
 
 
@@ -1141,7 +1143,7 @@ export default class extends Controller {
               `.replace(/\s+/g, ' ').trim()
 
               cell.setAttribute('style', newStyles)
-              cell.classList.add('infotable-pinned-left', '!bg-white', 'group-hover:!bg-gray-50')
+              cell.classList.add('infotable-pinned-left', ...pinnedCellClasses)
 
             }
           })
@@ -1164,7 +1166,7 @@ export default class extends Controller {
           `.replace(/\s+/g, ' ').trim()
 
           header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-right', '!bg-gray-50')
+          header.classList.add('infotable-pinned-right')
           this.addPinIcon(header, 'right')
 
 
@@ -1187,7 +1189,7 @@ export default class extends Controller {
               `.replace(/\s+/g, ' ').trim()
 
               cell.setAttribute('style', newStyles)
-              cell.classList.add('infotable-pinned-right', '!bg-white', 'group-hover:!bg-gray-50')
+              cell.classList.add('infotable-pinned-right', ...pinnedCellClasses)
 
             }
           })

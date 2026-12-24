@@ -28,6 +28,11 @@ module Infotable
       render partial: "infotable/tables/table", locals: locals
     end
 
+    # The table's Infotable::Theme (class strings per slot), resolved once per request and table
+    def infotable_theme(table_class)
+      (@infotable_themes ||= {})[table_class] ||= table_class.table_theme
+    end
+
     # Inline width style for a header/body cell. Data columns are clipped to their width (ellipsis);
     # action columns hold buttons, so their width is only a minimum and the column grows to fit all
     # of them (a clipped "Delete" button is worse than a wider column).
