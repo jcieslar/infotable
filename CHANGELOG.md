@@ -53,6 +53,7 @@
 ### Upgrade notes
 - Stimulus: a setup that registers the gem's controllers by hand must also import and register `infotable--editor` (editing), `infotable--keyboard` (`infotable/controllers/keyboard_controller`; without it the table works as before, minus the keys) and `infotable--theme-switcher` (the switcher). The installer registers all three.
 - Tailwind: `tailwindcss-rails` must be 4.3 or newer (`bundle update tailwindcss-rails`); older versions never write `app/assets/builds/tailwind/infotable.css`, so the import fails. If your setup lists the gem's paths itself (`@source` lines, or a JS config's `content`), add `lib/infotable/themes.rb` and `app/helpers/infotable`, or the table loses its spacing and colors.
+- Tailwind: with `stylesheet_link_tag :app` in the layout (the Rails 8 default), the browser also loads `app/assets/builds/tailwind/infotable.css`, which `tailwindcss-rails` writes as a Tailwind input, and requests the gem's `engine.css` by its path on the server (a 404 in the console). Link stylesheets by name instead: `stylesheet_link_tag "tailwind", "application"`. See docs/tailwind.md.
 
 ## 1.7.1
 

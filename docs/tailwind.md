@@ -76,6 +76,8 @@ A setup that lists its sources itself can use `Infotable.tailwind_content_paths`
 
 **`Can't resolve '../builds/tailwind/infotable'`:** the generated file is missing. With `tailwindcss-rails` older than 4.3 it is never written: `bundle update tailwindcss-rails`. With Tailwind from npm, run `bin/rails infotable:tailwind_sources` (and add it to `build:css`).
 
+**A 404 in the browser console for `/…/app/assets/tailwind/infotable/engine.css`:** the layout links `app/assets/builds/tailwind/infotable.css`, a Tailwind input, as a stylesheet. Propshaft's `stylesheet_link_tag :app` (the Rails 8 default layout) links every `.css` file under `app/assets`, so the browser follows its `@import` to a path on the server. Link your stylesheets by name instead: `stylesheet_link_tag "tailwind", "application", "data-turbo-track": "reload"`.
+
 **Styles missing after upgrading to a version with themes:** the table's classes moved from the views into `lib/infotable/themes.rb`. The `@import "../builds/tailwind/infotable";` setup picks it up on the next build. If you list the gem's paths yourself (`@source` lines from an older installer, or a JS config's `content`), add `lib/infotable/themes.rb` and `app/helpers/infotable` next to `lib/infotable/formatters`, or switch to the import.
 
 **Upgrading from 0.x:** delete `app/assets/stylesheets/infotable.css(.erb)` and `app/assets/tailwind/infotable.css(.erb)`, replace `@import './infotable';` with `@import "../builds/tailwind/infotable";`, and drop the `infotable.css` entries from `.gitignore`.
