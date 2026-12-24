@@ -7,31 +7,34 @@ module Infotable
 
       desc "Install InfoTable into your application"
 
-      def check_tailwindcss_rails_gem
-        begin
-          gem_spec = Bundler.load.specs.find { |s| s.name == "tailwindcss-rails" }
+      # tailwindcss-rails builds an engine's app/assets/tailwind/<engine>/engine.css from this version on
+      TAILWINDCSS_RAILS_MINIMUM = Gem::Version.new("4.3.0")
+      TAILWINDCSS_RAILS_ENTRY = "app/assets/tailwind/application.css"
+      CSSBUNDLING_ENTRY = "app/assets/stylesheets/application.tailwind.css"
 
-          if gem_spec.nil?
-            say "\n" + "=" * 60, :red
-            say "❌ ERROR: tailwindcss-rails gem not found", :red
-            say "=" * 60, :red
-            say "\nInfoTable requires the tailwindcss-rails gem to be installed.", :yellow
-            say "This gem provides Tailwind CSS v4 support for Rails applications.\n", :yellow
-            say "To install, add to your Gemfile:", :cyan
-            say "  gem 'tailwindcss-rails'", :green
-            say "\nThen run:", :cyan
-            say "  bundle install", :green
-            say "  rails tailwindcss:install", :green
-            say "\nAfter installing tailwindcss-rails, run this installer again:", :cyan
-            say "  rails generate infotable:install", :green
-            say "\n" + "=" * 60, :red
-            exit 1
+      # Tailwind is the app's build tool, not a dependency of the gem: find the app's Tailwind v4
+      # build before changing anything
+      def check_tailwind
+        @tailwind = if (version = Gem.loaded_specs["tailwindcss-rails"]&.version)
+          if version < TAILWINDCSS_RAILS_MINIMUM
+            stop_install "tailwindcss-rails #{version} is too old",
+              "InfoTable needs tailwindcss-rails #{TAILWINDCSS_RAILS_MINIMUM} or newer: older versions do not build",
+              "the engine's Tailwind sources (app/assets/tailwind/infotable/engine.css), and before 4.0 they run Tailwind v3.",
+              "Run: bundle update tailwindcss-rails"
           end
-
-          say "✅ Found tailwindcss-rails gem (version #{gem_spec.version})", :green
-        rescue => e
-          say "⚠️  Could not verify tailwindcss-rails gem: #{e.message}", :yellow
-          say "   Continuing with installation...", :yellow
+          stop_install "#{TAILWINDCSS_RAILS_ENTRY} not found", "Run: bin/rails tailwindcss:install" unless File.exist?(TAILWINDCSS_RAILS_ENTRY)
+          say "✅ Found tailwindcss-rails #{version}", :green
+          :tailwindcss_rails
+        elsif (major = npm_tailwind_major)
+          stop_install "Tailwind CSS v#{major} found in package.json", "InfoTable needs Tailwind CSS v4." if major < 4
+          stop_install "#{CSSBUNDLING_ENTRY} not found", "Point your Tailwind build at it, as cssbundling-rails does (bin/rails css:install:tailwind)." unless File.exist?(CSSBUNDLING_ENTRY)
+          say "✅ Found Tailwind CSS v#{major} in package.json", :green
+          :npm
+        else
+          stop_install "Tailwind CSS v4 not found",
+            "InfoTable needs Tailwind CSS v4 in your app, through one of:",
+            "  bundle add tailwindcss-rails && bin/rails tailwindcss:install   (#{TAILWINDCSS_RAILS_MINIMUM} or newer)",
+            "  Tailwind v4 from npm, e.g. cssbundling-rails: bin/rails css:install:tailwind"
         end
       end
 
@@ -71,25 +74,21 @@ module Infotable
         end
       end
 
+      # The app's Tailwind entry file imports app/assets/builds/tailwind/infotable.css, which imports
+      # the gem's engine.css. tailwindcss-rails writes that file on every build; with Tailwind from
+      # npm, `bin/rails infotable:tailwind_sources` does.
       def setup_tailwind
-        # Check for Tailwind CSS file from tailwindcss-rails gem
-        if File.exist?("app/assets/stylesheets/application.tailwind.css") ||
-           File.exist?("app/assets/tailwind/application.css")
-          say "✅ Detected Tailwind CSS configuration", :green
-          append_tailwind_v4_sources
+        entry = @tailwind == :npm ? CSSBUNDLING_ENTRY : TAILWINDCSS_RAILS_ENTRY
+        import = %(@import "../builds/tailwind/infotable";)
+        content = File.read(entry)
+        if content.include?(import)
+          say "   ℹ️  InfoTable import already exists in #{entry}", :blue
+        elsif content.match?(/@import\s+["']tailwindcss["'];?\s*\n/)
+          inject_into_file entry, "#{import}\n", after: /@import\s+["']tailwindcss["'];?\s*\n/
         else
-          say "\n" + "=" * 60, :yellow
-          say "⚠️  Tailwind CSS file not found", :yellow
-          say "=" * 60, :yellow
-          say "\nInfoTable requires tailwindcss-rails to be installed and configured.", :yellow
-          say "\nPlease run:", :cyan
-          say "  rails tailwindcss:install", :green
-          say "\nThis will create the required Tailwind CSS configuration.", :cyan
-          say "After that, run this installer again:", :cyan
-          say "  rails generate infotable:install", :green
-          say "\n" + "=" * 60, :yellow
-          exit 1
+          prepend_to_file entry, "#{import}\n"
         end
+        create_file "app/assets/builds/tailwind/infotable.css", Infotable.tailwind_sources_css, force: true if @tailwind == :npm
       end
 
       def create_initializer
@@ -111,11 +110,17 @@ module Infotable
           say "   npm run build", :green
         end
 
-        say "   rails tailwindcss:build", :green
-
-        say "\n2. Verify Tailwind CSS is loaded in your layout:", :yellow
-        say "   Ensure your application layout includes:", :cyan
-        say "   <%= stylesheet_link_tag \"tailwind\", \"data-turbo-track\": \"reload\" %>", :green
+        if @tailwind == :npm
+          say "   npm run build:css", :green
+          say "\n2. Rewrite app/assets/builds/tailwind/infotable.css before every Tailwind build (it holds the", :yellow
+          say "   gem's path, so it is not committed), e.g. in package.json:", :yellow
+          say %(   "build:css": "bin/rails infotable:tailwind_sources && tailwindcss -i ./#{CSSBUNDLING_ENTRY} ..."), :green
+        else
+          say "   bin/rails tailwindcss:build", :green
+          say "\n2. Verify Tailwind CSS is loaded in your layout:", :yellow
+          say "   Ensure your application layout includes:", :cyan
+          say "   <%= stylesheet_link_tag \"tailwind\", \"data-turbo-track\": \"reload\" %>", :green
+        end
 
         say "\n3. Restart your Rails server", :yellow
         say "4. Create your first table definition in app/infotable/", :yellow
@@ -124,7 +129,6 @@ module Infotable
         say "\n" + "=" * 60, :cyan
         say "💡 Important Notes:", :cyan
         say "=" * 60, :cyan
-        say "• InfoTable requires the tailwindcss-rails gem", :green
         say "• Tailwind scans the gem through @import \"../builds/tailwind/infotable\" in your Tailwind entry file", :green
 
         say "\n📖 Documentation: https://github.com/jcieslar/infotable", :cyan
@@ -501,36 +505,26 @@ import InfoTableKeyboardController from "infotable/controllers/keyboard_controll
         end
       end
 
-      def append_tailwind_v4_sources
-        tailwind_file = if File.exist?("app/assets/stylesheets/application.tailwind.css")
-          "app/assets/stylesheets/application.tailwind.css"
-        elsif File.exist?("app/assets/tailwind/application.css")
-          "app/assets/tailwind/application.css"
-        else
-          say "   ⚠️  Tailwind CSS file not found", :yellow
-          return
-        end
+      # Major version of the tailwindcss npm package (@tailwindcss/cli is v4); nil without one
+      def npm_tailwind_major
+        return unless File.exist?("package.json")
 
-        # tailwindcss-rails writes app/assets/builds/tailwind/infotable.css (it imports the gem's
-        # app/assets/tailwind/infotable/engine.css) on every build; Tailwind only scans the gem's
-        # views if the main CSS imports it.
-        import = %(@import "../builds/tailwind/infotable";)
-        content = File.read(tailwind_file)
-        if content.include?(import)
-          say "   ℹ️  InfoTable import already exists in #{File.basename(tailwind_file)}", :blue
-        else
-          if content.match?(/@import\s+["']tailwindcss["'];?\s*\n/)
-            inject_into_file tailwind_file, after: /@import\s+["']tailwindcss["'];?\s*\n/ do
-              "#{import}\n"
-            end
-          else
-            prepend_to_file tailwind_file, "#{import}\n"
-          end
+        package_json = JSON.parse(File.read("package.json"))
+        packages = package_json.values_at("dependencies", "devDependencies").compact.reduce({}, :merge)
+        return 4 if packages.key?("@tailwindcss/cli")
 
-          say "   ✅ Added #{import} to #{File.basename(tailwind_file)}", :green
-        end
+        packages["tailwindcss"]&.then { _1[/\d+/]&.to_i || 4 } # "latest", "*": the current major
+      rescue JSON::ParserError
+        nil
+      end
 
-        say "   📝 Run: rails tailwindcss:build", :cyan
+      def stop_install(problem, *lines)
+        say "\n" + "=" * 60, :red
+        say "❌ #{problem}", :red
+        say "=" * 60, :red
+        lines.each { say _1, :yellow }
+        say "\nThen run this installer again: bin/rails generate infotable:install", :cyan
+        exit 1
       end
 
       def package_json_has?(package)
