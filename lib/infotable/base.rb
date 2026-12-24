@@ -731,8 +731,9 @@ module Infotable
       # The footer totals over every row `query` matches (not one page), in one SQL query:
       # { column name => value }. The query becomes a sub-select, so grouped (virtual_sql) and
       # query_sql tables work: a virtual column is aggregated by its alias, a sql: column by its
-      # expression, any other column as table.column.
-      def aggregate_values(query)
+      # expression, any other column as table.column. async: true answers an ActiveRecord::Promise
+      # of them (the query runs on the async query executor, or right away without one).
+      def aggregate_values(query, async: false)
         aggregated = aggregate_columns
         return {} if aggregated.empty?
 
@@ -751,9 +752,11 @@ module Infotable
           "#{column[:aggregate].upcase}(#{ref}) AS infotable_aggregate_#{i}"
         end
 
-        result = connection.select_all("SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer", "Infotable aggregates")
-        values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
-        aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+        sql = "SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer"
+        connection.select_all(sql, "Infotable aggregates", async: async).then do |result|
+          values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
+          aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+        end
       end
 
       # SQLite returns plain numbers and strings: read sum/min/max of a model attribute the way the

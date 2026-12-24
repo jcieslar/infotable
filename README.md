@@ -419,7 +419,7 @@ scope_counts false                                           # tabs without row 
 
 - The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
 - Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
-- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count.
+- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count. With an async query executor they run while the page loads (see [Large tables](#large-tables)).
 - Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
 - Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
 
@@ -456,6 +456,14 @@ What gets slower as a table grows (times measured with 1M rows):
 - **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
 - **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
 - **CSV export** runs the query once and streams it in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
+- **Scope tab counts and footer totals** are queries of their own on every load of the table (a `COUNT` per tab besides the current one, one query for all the totals). Give Active Record an async query executor and they run on other database connections while the page's own count and rows load:
+
+  ```ruby
+  # config/application.rb
+  config.active_record.async_query_executor = :global_thread_pool
+  ```
+
+  A page with four tabs and two totals takes 57 ms instead of 82 ms over 100,000 PostgreSQL rows, 68 ms instead of 124 ms over 1M. Each of those queries holds a connection while it runs, so the pool (`max_connections`, `pool` before Rails 8.1, in `database.yml`) needs room for the executor's threads (`config.active_record.global_executor_concurrency`, default 4) besides the app's own, and settings your app makes on its request's connection (a `search_path` per tenant, a session variable) do not reach them. Without an executor, and inside a transaction (Active Record runs no async query there), they run one after another.
 - **Infinite scroll** keeps every loaded row in the page. Thousands of rows work (a column change with 5,000 rows loaded takes about 0.4 s), but each one costs browser memory: pagination suits tables people read deep into.
 
 To measure your own changes on big tables: `ruby script/benchmark.rb --help` (seeds 100k or 1M rows on PostgreSQL or SQLite and times every endpoint; `--browser` times infinite scroll in headless Chrome).

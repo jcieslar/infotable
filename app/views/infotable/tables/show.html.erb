@@ -89,7 +89,7 @@
           <tbody id="<%= params[:table_name] %>_tbody" class="bg-white">
             <%= render partial: "infotable/tables/table_rows", locals: { records: @records, table_class: @table_class, theme: theme } %>
           </tbody>
-          <% if @aggregates %>
+          <% if footer_totals %>
             <%= render "infotable/tables/table_footer", theme: theme %>
           <% end %>
         </table>

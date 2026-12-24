@@ -8,14 +8,15 @@ module Infotable
       render plain: "Parameter out of range", status: :bad_request
     end
     before_action :set_params
+    helper_method :footer_totals
 
     def show
-      process_table_request
+      process_table_request(frame: true)
       render_table_frame
     end
 
     def data
-      process_table_request
+      process_table_request(frame: !request.format.turbo_stream?)
 
       respond_to do |format|
         format.html {
@@ -64,7 +65,7 @@ module Infotable
     def footer
       return head :not_found if @table_class.aggregate_columns.empty?
 
-      @aggregates = @table_class.aggregate_values(build_query)
+      @footer_totals = @table_class.aggregate_values(build_query)
       render turbo_stream: turbo_stream.replace("#{params[:table_name]}_tfoot", partial: "infotable/tables/table_footer")
     end
 
@@ -130,14 +131,26 @@ module Infotable
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
-    def process_table_request
+    # frame: the whole frame is rendered, with its footer totals and scope tab counts
+    def process_table_request(frame: false)
       @query = build_query
-
-      # Apply pagination
+      start_frame_queries if frame
       @pagy, @records = paginate(@page)
     rescue Pagy::RangeError # page past the end: show the first page
       @page_out_of_range = true
       @pagy, @records = paginate(1)
+    end
+
+    # With an async query executor (config.active_record.async_query_executor) the footer totals and
+    # the other tabs' counts start before the page's own queries and run on other connections
+    # meanwhile. Without one, and inside a transaction (Active Record runs no async query there),
+    # they run after the page, one by one.
+    def start_frame_queries
+      return unless ActiveRecord.async_query_executor
+      return if @query.model.connection.current_transaction.joinable?
+
+      @pending_aggregates = @table_class.aggregate_values(@query, async: true) if @table_class.aggregate_columns.any?
+      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, scope_count(_1, async: true) ] } if scope_counts?
     end
 
     # The page's rows come back loaded: `@records.any?` in the view would otherwise be a query of its own
@@ -242,8 +255,7 @@ module Infotable
     end
 
     def render_table_frame
-      @aggregates = @table_class.aggregate_values(@query) if @records.any? && @table_class.aggregate_columns.any?
-      @scope_counts = scope_counts if @table_class.scopes.any? && @table_class.scope_counts?
+      @scope_counts = scope_counts if scope_counts?
       respond_to do |format|
         format.html { render "infotable/tables/show" }
         format.turbo_stream {
@@ -254,12 +266,32 @@ module Infotable
       end
     end
 
+    # The footer's totals (nil: no footer). The view reads them after the rows, so totals started
+    # by start_frame_queries have had the page's queries and the rows' rendering to finish.
+    def footer_totals
+      return @footer_totals if defined?(@footer_totals)
+
+      @footer_totals = if @records.any? && @table_class.aggregate_columns.any?
+        @pending_aggregates ? @pending_aggregates.value : @table_class.aggregate_values(@query)
+      end
+    end
+
+    def scope_counts?
+      @table_class.scopes.any? && @table_class.scope_counts?
+    end
+
     # Rows in each scope tab under the current filters and search; the current scope's is the page total
     def scope_counts
       @table_class.scopes.to_h do |scope|
-        count = scope == @scope && @pagy.count ? @pagy.count : build_query(scope).count(:all)
-        [ scope.name, count.is_a?(Hash) ? count.size : count ] # a grouped query counts its groups
+        next [ scope.name, @pagy.count ] if scope == @scope
+
+        [ scope.name, @pending_counts ? @pending_counts[scope.name].value : scope_count(scope) ]
       end
+    end
+
+    def scope_count(scope, async: false)
+      query = build_query(scope)
+      (async ? query.async_count(:all) : query.count(:all)).then { _1.is_a?(Hash) ? _1.size : _1 } # a grouped query counts its groups
     end
 
     # Normalize sort direction to always be a string ('asc' or 'desc')
