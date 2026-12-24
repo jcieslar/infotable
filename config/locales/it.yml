@@ -114,6 +114,17 @@ it:
       select_all_matching: "Seleziona tutti i %{count} risultati"
       truncated: "Sono selezionate solo le prime %{max} righe"
 
+    editing:
+      hint: "Premi Invio o F2 per modificare, Esc per annullare"
+      column: "Modifica"
+      edit_row: "Modifica riga"
+      title: "Modifica riga"
+      save: "Salva"
+      cancel: "Annulla"
+      forbidden: "Non puoi modificare questa riga."
+      failed: "Questa riga non può essere modificata ora."
+      not_saved: "Impossibile salvare le modifiche."
+
     search:
       placeholder: "Cerca..."
       label: "Cerca nella tabella"

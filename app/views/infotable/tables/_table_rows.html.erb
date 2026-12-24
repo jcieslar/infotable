@@ -8,8 +8,24 @@
   clickable = table_class.row_clickable?
   checkbox_enabled = table_class.checkbox_enabled?
   select_row_label = t('infotable.batch.select_row')
+  edit_row_label = t('infotable.editing.edit_row')
   columns = table_class.columns
   cell_width_styles = columns.map { |column| infotable_cell_width_style(column, ellipsis: true) }
+
+  # Editing (`editable:` columns), decided once per render: which cells open an inline editor,
+  # whether rows get an edit button (modal)
+  inline_columns = table_class.inline_editing? ? table_class.editable_columns.map { |column| column[:name] } : []
+  modal = table_class.modal_editing?
+  editing = modal || inline_columns.any?
+  if inline_columns.any?
+    edit_hint_id = infotable_edit_hint_id(params[:table_name])
+    # The pencil shows while the cell is hovered or focused; while its editor is open (data-editing)
+    # the cell drops the pencil and lets the error below the field overflow it
+    editable_cell_class = "#{cell_class} relative #{theme[:editable_cell]} data-editing:overflow-visible! data-editing:bg-none! " \
+      "bg-no-repeat bg-[length:0.75rem] bg-[position:right_0.375rem_center] " \
+      "hover:bg-[url('data:image/svg+xml,%3csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27%239ca3af%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3e%3cpath%20d=%27M21.17%206.81a1%201%200%200%200-3.99-3.99L3.84%2016.17a2%202%200%200%200-.5.83l-1.32%204.35a.5.5%200%200%200%20.62.62l4.35-1.32a2%202%200%200%200%20.83-.5z%27/%3e%3cpath%20d=%27m15%205%204%204%27/%3e%3c/svg%3e')] " \
+      "focus:bg-[url('data:image/svg+xml,%3csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27%239ca3af%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3e%3cpath%20d=%27M21.17%206.81a1%201%200%200%200-3.99-3.99L3.84%2016.17a2%202%200%200%200-.5.83l-1.32%204.35a.5.5%200%200%200%20.62.62l4.35-1.32a2%202%200%200%200%20.83-.5z%27/%3e%3cpath%20d=%27m15%205%204%204%27/%3e%3c/svg%3e')]"
+  end
 %>
 <% records.each do |record| %>
   <%
@@ -18,6 +34,9 @@
     row_data = table_class.row_data_for(record).transform_keys { |key| key.to_s.dasherize }
     row_data["row-link"] = row_url if row_url
     row_data["action"] = "click->infotable--table#handleRowClick" if clickable
+    can_edit = editing && table_class.edit_authorized?(controller, record)
+    row_data["record-id"] = record.id if editing
+    row_data["infotable--editor-target"] = "updatedRow" if local_assigns[:updated] # a row a save re-rendered
   %>
   <tr <%= tag.attributes(id: row_dom_id, data: row_data) %>
       class="<%= row_class %> <%= 'cursor-pointer' if clickable %> <%= table_class.row_classes_for(record) %>">
@@ -31,11 +50,21 @@
                class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
       </td>
     <% end %>
+    <% if modal %>
+      <td class="<%= checkbox_cell_class %>">
+        <% if can_edit %>
+          <button type="button" data-infotable-edit-row aria-label="<%= edit_row_label %>" class="inline-flex items-center justify-center <%= theme[:row_edit_button] %>">
+            <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>
+          </button>
+        <% end %>
+      </td>
+    <% end %>
     <% columns.each_with_index do |column, index| %>
+      <% editable = can_edit && inline_columns.include?(column[:name]) %>
       <td data-column-name="<%= column[:name] %>"
           data-default-visible="<%= column[:visible] %>"
           style="<%= cell_width_styles[index] %>"
-          class="<%= cell_class %>">
+          class="<%= editable ? editable_cell_class : cell_class %>"<% if editable %> data-editable tabindex="0" aria-describedby="<%= edit_hint_id %>"<% end %>>
         <%= format_cell_value(record, column, table_class) %>
       </td>
     <% end %>

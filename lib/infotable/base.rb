@@ -3,10 +3,12 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable].freeze
+
+    EDIT_MODES = %i[inline modal both].freeze
 
     class << self
-      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting
+      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
 
       def inherited(subclass)
         super
@@ -51,6 +53,7 @@ module Infotable
         subclass.countless_setting = false
         subclass.url_state_setting = nil
         subclass.resizable_columns_setting = nil
+        subclass.edit_settings = { mode: nil, authorize: nil, update: nil } # mode nil = :inline
 
         inherit_from_parent(subclass)
       end
@@ -73,7 +76,7 @@ module Infotable
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
-           nil_value_settings empty_value_settings].each do |attr|
+           nil_value_settings empty_value_settings edit_settings].each do |attr|
           subclass.public_send("#{attr}=", parent.public_send(attr).dup)
         end
       end
@@ -162,6 +165,53 @@ module Infotable
         @table_authorize.nil? || @table_authorize.call(context) ? true : false
       end
 
+      # How `editable:` columns are edited: :inline (default; double-click, Enter or F2 on the cell),
+      # :modal (an edit button per row opens a form with every editable column) or :both.
+      def edit_mode(mode)
+        raise ArgumentError, "Invalid edit mode: #{mode.inspect}. Must be one of #{EDIT_MODES.join(', ')}" unless EDIT_MODES.include?(mode)
+
+        @edit_settings[:mode] = mode
+      end
+
+      def edit_mode_value
+        @edit_settings[:mode] || :inline
+      end
+
+      # Who may edit a row, checked after `authorize` on every edit and save (falsy => 403). Rows it
+      # refuses render without edit controls, so it runs once per row: keep it cheap.
+      #   authorize_edit { |controller, record| record.user_id == controller.current_user.id }
+      def authorize_edit(&block)
+        @edit_settings[:authorize] = block
+      end
+
+      def edit_authorized?(controller, record)
+        @edit_settings[:authorize].nil? || @edit_settings[:authorize].call(controller, record) ? true : false
+      end
+
+      # How an edit is saved. `attributes` holds only the editable attributes the request sent.
+      # Truthy => saved; falsy => the form comes back with record.errors. Default: record.update(attributes).
+      #   on_update { |record, attributes, controller| record.update(attributes.merge(editor: controller.current_user)) }
+      def on_update(&block)
+        @edit_settings[:update] = block
+      end
+
+      def update_record(record, attributes, controller)
+        saved = @edit_settings[:update] ? @edit_settings[:update].call(record, attributes, controller) : record.update(attributes)
+        saved ? true : false
+      end
+
+      def editable_columns
+        columns.select { |col| col[:editor] }
+      end
+
+      def inline_editing?
+        edit_mode_value != :modal && editable_columns.any?
+      end
+
+      def modal_editing?
+        edit_mode_value != :inline && editable_columns.any?
+      end
+
       # Define data source using raw SQL
       # Raw SQL data source. The SQL becomes a sub-select aliased as the model's table, so
       # filters, search, sorting, pagination and export work like with `query`:
@@ -215,6 +265,7 @@ module Infotable
           filter_multi_select: options.fetch(:filter_multi_select, false),
           width: width
         }
+        column_definition[:editor] = Infotable::Editor.build(column_definition, options[:editable]) if options[:editable]
         @table_columns << column_definition
       end
 

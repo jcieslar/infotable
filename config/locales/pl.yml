@@ -114,6 +114,17 @@ pl:
       truncated: "Zaznaczono tylko pierwsze %{max} wierszy"
       select_row: "Zaznacz wiersz"
 
+    editing:
+      hint: "Naciśnij Enter lub F2, aby edytować, Escape, aby anulować"
+      column: "Edycja"
+      edit_row: "Edytuj wiersz"
+      title: "Edycja wiersza"
+      save: "Zapisz"
+      cancel: "Anuluj"
+      forbidden: "Nie możesz edytować tego wiersza."
+      failed: "Tego wiersza nie można teraz edytować."
+      not_saved: "Nie udało się zapisać zmian."
+
     search:
       placeholder: "Szukaj..."
       label: "Szukaj w tabeli"

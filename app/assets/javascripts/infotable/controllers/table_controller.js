@@ -108,12 +108,16 @@ export default class extends Controller {
   // are touched, so a long scrolled list does not get slower with every page.
   observeRows() {
     const tbody = this.columnTable()?.tBodies[0]
-    this.rowObserver ??= new MutationObserver(records => {
-      const rows = records.flatMap(record => Array.from(record.addedNodes)).filter(node => node.nodeName === "TR")
-      if (rows.length > 0) this.applyColumnLayout(rows)
-    })
+    this.rowObserver ??= new MutationObserver(records => this.layOutAddedRows(records))
     this.rowObserver.disconnect()
     if (tbody) this.rowObserver.observe(tbody, { childList: true })
+  }
+
+  // The observer's work, also called by code that needs a row it just inserted laid out now (the
+  // editor, before it focuses the saved row): taking the pending records lays each row out once
+  layOutAddedRows(records = this.rowObserver?.takeRecords() || []) {
+    const rows = records.flatMap(record => Array.from(record.addedNodes)).filter(node => node.nodeName === "TR")
+    if (rows.length > 0) this.applyColumnLayout(rows)
   }
 
   applyColumnLayout(rows) {
@@ -843,8 +847,8 @@ export default class extends Controller {
   handleRowClick(event) {
     const row = event.currentTarget
 
-    // Clicks on controls inside the row belong to those controls
-    if (event.target.closest("a, button, summary, details, label, input, select, textarea")) return
+    // Clicks on controls inside the row belong to those controls, clicks on editable cells to the editor
+    if (event.target.closest("a, button, summary, details, label, input, select, textarea, td[data-editable]")) return
 
     const url = row.dataset.rowLink || null
     const data = { ...row.dataset }

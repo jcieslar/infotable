@@ -80,6 +80,19 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_no_match(/^\s+theme /, generated("app/infotable/users_table.rb"))
   end
 
+  test "--editable marks columns editable (never the primary key) and --edit-mode sets the mode" do
+    run_generator %w[User --editable=id name age --edit-mode=both]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedEditableTable")
+
+    assert_equal %i[age name], table.editable_columns.map { _1[:name] }.sort
+    assert_equal :number, table.columns.find { _1[:name] == :age }[:editor].as
+    assert_equal :both, table.edit_mode_value
+
+    prepare_destination
+    run_generator %w[User --editable=name --edit-mode=inline]
+    assert_no_match(/edit_mode/, generated("app/infotable/users_table.rb"))
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"

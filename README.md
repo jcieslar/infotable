@@ -14,6 +14,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - 📦 **Works with any bundler** - Importmap, esbuild, webpack, vite—we support them all
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
+- ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
 ## Quick Start
@@ -172,6 +173,7 @@ rails generate infotable:table User
 rails generate infotable:table Admin::Order --only=id number status   # or --skip=notes
 rails generate infotable:table Order --per-page=50 --sort=placed_at:desc --toolbar=rail --checkbox \
   --authorize="controller.current_user&.admin?"   # also --row-click --infinite-scroll --countless
+rails generate infotable:table Order --editable=status notes --edit-mode=both   # editable columns, see Editing
 ```
 
 It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens and foreign keys are left out, `belongs_to` associations come as commented hints).
@@ -323,6 +325,7 @@ column :products_count,
 | `value` | Proc | `nil` | Computes the cell value from the record: `value: ->(post) { post.author.name }` |
 | `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and the CSV export) |
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
+| `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
 
 #### Column Types
 
@@ -609,6 +612,9 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
 | `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
 | `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |
+| `editable_cell`, `cell_editor`, `editor_error` | An editable cell (hover, focus ring), the field that replaces its content while editing (its negative margins line the text up with the cell's), the error under it |
+| `row_edit_button` | The pencil button at the start of a row (`edit_mode :modal` / `:both`) |
+| `dialog`, `dialog_title`, `form_label`, `form_input`, `button_primary` | The edit dialog, its title, labels, inputs and the Save button (Cancel uses `button`) |
 
 Layout classes (sticky header, widths, flex) stay in the views. `row_class` backgrounds win over the comfortable theme's stripes (the stripe selector has no specificity), but pinned cells keep the theme's `pinned_cell` background.
 
@@ -1026,6 +1032,61 @@ Built-in CSV export with:
 
 ---
 
+## Editing
+
+Mark columns `editable:` and users can change them in the table. A save goes through your model's validations and answers with a Turbo Stream that re-renders the row.
+
+```ruby
+class OrdersTable < Infotable::Base
+  query { Order.where(account: Current.account) }
+
+  column :number                                              # not editable
+  column :notes,  type: :text, editable: true                 # a textarea, picked from the type
+  column :status, type: :badge, filter_options: %w[new paid shipped], editable: true   # a select of the filter options
+  column :total,  type: :currency, editable: { input: { min: 0 } }
+  column :title,  editable: { required: true, input: { maxlength: 120 } }
+  column :customer, value: ->(order) { order.customer.name },
+                    editable: { attribute: :customer_id, as: :select, options: -> { Customer.pluck(:name, :id) } }
+
+  edit_mode :both                                   # :inline (default), :modal or :both
+  authorize_edit { |controller, order| order.open? && controller.current_user.can_edit?(order) }
+  on_update { |order, attributes, controller| order.update(attributes.merge(edited_by: controller.current_user)) }
+end
+```
+
+| `editable:` key | Default | |
+|-----|---------|---|
+| `as` | From the column type: `:text` columns get a textarea, `:boolean` a checkbox, `:date`/`:datetime` date pickers, numbers (`:integer`, `:decimal`, `:currency`, `:percent`...) a number field, columns with `filter_options` a select, the rest a text field | `:text`, `:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime` |
+| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view |
+| `attribute` | The column name | The record attribute written. Needed for `virtual`, `value:` and action columns |
+| `required` | `false` | The browser asks for a value before saving |
+| `input` | `{}` | Extra HTML attributes of the field (`maxlength`, `min`, `step`, `placeholder`...) |
+
+Unknown keys and an `as:` that cannot work (a select without options, a computed column without `attribute:`) raise `ArgumentError` when the table is defined. Subclasses inherit `edit_mode`, `authorize_edit` and `on_update`.
+
+**Inline** (`edit_mode :inline`): double-click an editable cell, or focus it (Tab) and press Enter or F2. Enter or leaving the field saves, a select or checkbox saves when it changes, Escape puts the cell back. A textarea saves with Ctrl/Cmd+Enter. A validation error shows under the field, which stays open. Clicks on editable cells do not follow `row_link`.
+
+**Modal** (`edit_mode :modal`): a pencil button at the start of each row opens a form with every editable column in a `<dialog>`. Save closes it, Escape or Cancel closes it without saving. `:both` gives both.
+
+After a save the row is read again through the table's query, so computed columns update too (a row the edit took out of the query is removed). It keeps the user's column order, hidden and pinned columns, widths and checkbox, and fires `infotable:row-updated` (bubbles; `detail: { id, recordId, table }`):
+
+```js
+document.addEventListener("infotable:row-updated", (event) => console.log(event.detail.recordId))
+```
+
+**Security.** Editing uses two engine routes, `GET /tables/:table_name/rows/:id/edit` and `PATCH /tables/:table_name/rows/:id`, with the checks in this order:
+
+1. The table's `authorize` (403).
+2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping), so a row the user cannot see in the table is a 404.
+3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
+4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
+
+The forms carry Rails' CSRF token, so the host app's forgery protection applies. Without `authorize_edit` every user who passes `authorize` can edit every row they can see.
+
+Styling: the `editable_cell`, `cell_editor`, `editor_error`, `row_edit_button`, `dialog`, `dialog_title`, `form_label`, `form_input` and `button_primary` [theme slots](#slots). Texts are under `infotable.editing` in the locale files. The `infotable--editor` Stimulus controller must be registered (the installer does it; see [Installation](#installation) for manual setups).
+
+---
+
 ## MCP Server (AI assistants)
 
 The gem ships an [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Claude Code, Cursor, ...) can create tables in your app: it reads your models, asks you how the table should look, generates `app/infotable/*_table.rb` and checks that it works. It talks to your app over stdio on your machine, no port is opened.
@@ -1059,8 +1120,8 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 |------|--------------|
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
-| `describe_dsl` | Column options, types, filters, formatters and settings of the installed version |
-| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, authorization...) with defaults proposed from the model |
+| `describe_dsl` | Column options, types, filters, formatters, themes, editing options and settings of the installed version |
+| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |
 

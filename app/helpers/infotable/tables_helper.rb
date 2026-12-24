@@ -182,6 +182,45 @@ module Infotable
       Infotable::Engine.routes.url_helpers.table_export_path(options)
     end
 
+    # The turbo-frame an editor loads into: one per table for the cell being edited, one for the modal form
+    def infotable_editor_frame_id(table_name, inline:)
+      "#{table_name}_#{inline ? 'inline' : 'row'}_editor"
+    end
+
+    def infotable_edit_hint_id(table_name)
+      "#{table_name}_edit_hint"
+    end
+
+    # The edit URL of a row, with __ID__ where the editor controller puts the row's id
+    def infotable_edit_url_template(table_name)
+      Infotable::Engine.routes.url_helpers.edit_table_row_path(table_name: table_name, id: "__ID__")
+    end
+
+    def infotable_row_path(table_name, record)
+      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id)
+    end
+
+    # Data attributes of the table wrapper for the infotable--editor controller
+    def infotable_editor_attributes(table_name, theme)
+      {
+        data: {
+          action: "dblclick->infotable--editor#dblclick keydown->infotable--editor#keydown click->infotable--editor#click " \
+                  "focusout->infotable--editor#focusout change->infotable--editor#change " \
+                  "turbo:submit-start->infotable--editor#submitStart turbo:submit-end->infotable--editor#submitEnd",
+          infotable__editor_edit_url_value: infotable_edit_url_template(table_name),
+          infotable__editor_inline_frame_value: infotable_editor_frame_id(table_name, inline: true),
+          infotable__editor_forbidden_text_value: t("infotable.editing.forbidden"),
+          infotable__editor_error_text_value: t("infotable.editing.failed"),
+          infotable__editor_error_class_value: theme[:editor_error]
+        }
+      }
+    end
+
+    # Choices of a select editor: an Array, or a Proc run in the view (like filter_options)
+    def infotable_editor_options(editor)
+      editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
+    end
+
     INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters].freeze
 
     # Table state carried by the host page's own URL as `?users_table[search]=x&users_table[page]=2`

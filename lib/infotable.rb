@@ -11,6 +11,7 @@ module Infotable
   autoload :Batches, "infotable/batches"
   autoload :FilterProcessor, "infotable/filter_processor"
   autoload :BatchActions, "infotable/batch_actions"
+  autoload :Editor, "infotable/editor"
   autoload :SearchProcessor, "infotable/search_processor"
   autoload :Sql, "infotable/sql"
   autoload :TableResolver, "infotable/table_resolver"

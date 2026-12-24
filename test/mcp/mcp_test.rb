@@ -55,6 +55,27 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/^  theme :comfortable$/, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover editing" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["column_options"], "editable"
+    assert_includes dsl["table_settings"], "authorize_edit"
+    assert_equal %w[inline modal both], dsl["editable_options"]["edit_modes"]
+    assert_equal Infotable::Editor::AS.map(&:to_s), dsl["editable_options"]["as"]
+
+    users = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "EditableUsersTable" }
+    assert_includes users["editable"], "name"
+    assert_equal "inline", users["edit_mode"]
+
+    questions = payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].index_by { _1["param"] }
+    assert_includes questions["editable"]["choices"], "title"
+    assert_not_includes questions["editable"]["choices"], "id"
+    assert_equal "inline", questions["edit_mode"]["default"]
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Post", editable: %w[title], edit_mode: "modal"))["code"]
+    assert_match(/column :title,.*?editable: true\n/m, code)
+    assert_match(/^  edit_mode :modal$/, code)
+  end
+
   test "table_options proposes defaults from the model" do
     options = payload(call(Infotable::Mcp::TableOptions, model: "Post"))
     questions = options["questions"].index_by { _1["param"] }

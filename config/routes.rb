@@ -4,4 +4,8 @@ Infotable::Engine.routes.draw do
   get "tables/:table_name/data", to: "tables#data", as: :table_data
   get "tables/:table_name/export", to: "tables#export", as: :table_export
   get "tables/:table_name/ids", to: "tables#ids", as: :table_ids
+
+  # Editing of `editable:` columns (?column=name: one cell inline, without it the modal form)
+  get "tables/:table_name/rows/:id/edit", to: "rows#edit", as: :edit_table_row
+  patch "tables/:table_name/rows/:id", to: "rows#update", as: :table_row
 end
