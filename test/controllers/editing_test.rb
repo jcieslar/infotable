@@ -260,6 +260,31 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_equal "Al", form.at_css("input[name='row[name]']")["value"]
   end
 
+  test "a decimal past its column's precision is an error on the attribute, inline and in the modal form" do
+    skip "SQLite does not check a decimal's precision" unless Infotable::Sql.postgresql?(User.connection)
+    @alice.update!(balance: 10)
+    path = row_path(@alice, table: "balance_edit_table")
+
+    patch path, params: { column: "balance", row: { balance: "1000000" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal BigDecimal("10"), @alice.reload.balance
+    assert_equal "Balance is invalid", doc.at_css("turbo-frame#balance_edit_table_inline_editor [role=alert]").text.strip
+
+    patch path, params: { row: { name: "Al", balance: "-1000000" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal [ "Alice", BigDecimal("10") ], [ @alice.reload.name, @alice.balance ], "nothing is saved"
+    form = doc.at_css("turbo-frame#balance_edit_table_row_editor form")
+    assert_equal [ "Balance is invalid" ], form.css("p[role=alert]").map { _1.text.strip }
+    assert_equal "Al", form.at_css("input[name='row[name]']")["value"]
+
+    patch path, params: { column: "balance", row: { balance: "999999.99" } }, headers: STREAM
+
+    assert_response :success
+    assert_equal BigDecimal("999999.99"), @alice.reload.balance
+  end
+
   test "on_update decides how the row is saved" do
     patch row_path(@alice, table: "custom_save_table"),
           params: { column: "name", company_from_request: "From request", row: { name: "shout", company: "Evil Corp" } }, headers: STREAM

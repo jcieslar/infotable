@@ -224,3 +224,11 @@ class LatestPostsTable < Infotable::Base
   column :title
   column :author, value: ->(post) { post.author.name }
 end
+
+# balance is numeric(8,2): PostgreSQL refuses 10^6 and more (SQLite stores any number)
+class BalanceEditTable < Infotable::Base
+  query { User.all }
+  edit_mode :both
+  column :name, editable: true
+  column :balance, type: :decimal, editable: true
+end
