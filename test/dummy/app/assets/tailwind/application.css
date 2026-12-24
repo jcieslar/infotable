@@ -12,3 +12,8 @@
 
 /* Scan the InfoTable themes (class strings per slot) */
 @source "../../../../../lib/infotable/themes.rb";
+
+/* Scan the InfoTable Stimulus controllers (resize handles, pin icons, editor messages) and
+   helpers (drawer, batch buttons): without them a rebuild drops those classes */
+@source "../../../../../app/assets/javascripts/infotable";
+@source "../../../../../app/helpers/infotable";

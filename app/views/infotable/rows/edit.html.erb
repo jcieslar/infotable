@@ -8,7 +8,7 @@
       <%= hidden_field_tag :column, @column[:name], id: nil %>
       <% messages = @record.errors.full_messages %>
       <%= render "infotable/rows/field", f: f, editor: @column[:editor], label: @column[:label],
-                 css: "block w-full min-w-0 #{theme[:cell_editor]}", error_id: ("#{frame_id}_error" if messages.any?) %>
+                 css: "block min-w-0 #{theme[:cell_editor]}", error_id: ("#{frame_id}_error" if messages.any?) %>
       <% if messages.any? %>
         <p id="<%= frame_id %>_error" role="alert" class="absolute left-0 top-full z-40 mt-1 w-max max-w-xs whitespace-normal <%= theme[:editor_error] %>"><%= messages.to_sentence %></p>
       <% end %>

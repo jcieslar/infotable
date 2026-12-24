@@ -84,13 +84,15 @@ class InstallGeneratorTest < Rails::Generators::TestCase
     assert_match(/Detected JavaScript bundler: importmap/, run_generator)
   end
 
-  test "registers both controllers for esbuild setups" do
+  test "registers the table, drawer and editor controllers for esbuild setups" do
     set_up_esbuild
     run_generator
 
     assert_file "app/javascript/controllers/index.js" do |content|
       assert_match(/register\("infotable--table"/, content)
       assert_match(/register\("infotable--drawer"/, content)
+      assert_match(/register\("infotable--editor", InfoTableEditorController\)/, content)
+      assert_match(%r{import InfoTableEditorController from "infotable/controllers/editor_controller"}, content)
     end
   end
 
@@ -116,6 +118,6 @@ class InstallGeneratorTest < Rails::Generators::TestCase
 
   test "the controllers the generator registers exist in the engine" do
     root = File.expand_path("../../app/assets/javascripts/infotable/controllers", __dir__)
-    %w[table_controller drawer_controller].each { assert File.exist?("#{root}/#{_1}.js"), "#{_1}.js missing" }
+    %w[table_controller drawer_controller editor_controller].each { assert File.exist?("#{root}/#{_1}.js"), "#{_1}.js missing" }
   end
 end

@@ -177,8 +177,10 @@ module Infotable
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
+application.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -204,8 +206,10 @@ application.register("infotable--drawer", InfoTableDrawerController)
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
+#{application_var}.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/application.js", js_content
@@ -242,8 +246,10 @@ import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
+application.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -269,8 +275,10 @@ application.register("infotable--drawer", InfoTableDrawerController)
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
+#{application_var}.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/application.js", js_content
@@ -304,8 +312,10 @@ import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
+application.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -331,8 +341,10 @@ application.register("infotable--drawer", InfoTableDrawerController)
 // InfoTable Stimulus controllers (resolved from Rails asset paths)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
+import InfoTableEditorController from "infotable/controllers/editor_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
+#{application_var}.register("infotable--editor", InfoTableEditorController)
             JS
 
             append_to_file "app/javascript/application.js", js_content

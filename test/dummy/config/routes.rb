@@ -11,4 +11,5 @@ Rails.application.routes.draw do
   end
   resources :comments, only: [ :index ]
   resources :themes, only: [ :index ]
+  resources :editing, only: [ :index ]
 end

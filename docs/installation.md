@@ -72,6 +72,7 @@ To your `app/javascript/controllers/index.js`:
 // InfoTable Stimulus controllers
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
+import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
 ```
 
 **How it works:**
@@ -351,6 +352,7 @@ or
   ```javascript
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
+  import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
   ```
 - Rebuild JavaScript: `npm run build`
 - Ensure required dependencies are installed: `npm install @hotwired/stimulus sortablejs`

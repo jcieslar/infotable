@@ -785,8 +785,8 @@ export default class extends Controller {
   handleRowClick(event) {
     const row = event.currentTarget
 
-    // Clicks on controls inside the row belong to those controls
-    if (event.target.closest("a, button, summary, details, label, input, select, textarea")) return
+    // Clicks on controls inside the row belong to those controls, clicks on editable cells to the editor
+    if (event.target.closest("a, button, summary, details, label, input, select, textarea, td[data-editable]")) return
 
     const url = row.dataset.rowLink || null
     const data = { ...row.dataset }
