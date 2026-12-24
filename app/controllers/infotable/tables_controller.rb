@@ -1,9 +1,7 @@
 module Infotable
   class TablesController < ApplicationController
     include Pagy::Method
-
-    before_action :load_table_class
-    before_action :authorize_table
+    include TableLoading
 
     # A value PostgreSQL cannot represent (e.g. an id filter of 10**40) is a bad request, not a crash
     rescue_from ActiveRecord::RangeError do
@@ -115,16 +113,6 @@ module Infotable
     end
 
     private
-
-    def load_table_class
-      @table_class = Infotable::TableResolver.resolve(params[:table_name])
-    rescue Infotable::TableResolver::NotFound => e
-      render plain: e.message, status: :not_found
-    end
-
-    def authorize_table
-      head :forbidden unless @table_class.authorized?(self)
-    end
 
     def set_params
       @page = params[:page].to_s.to_i.clamp(1, MAX_PAGE)
