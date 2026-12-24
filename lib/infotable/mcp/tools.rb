@@ -64,6 +64,8 @@ module Infotable
           countless: { type: "boolean" },
           checkbox: { type: "boolean" },
           authorize: { type: "string", description: "Ruby expression over `controller`, e.g. controller.current_user&.admin?" },
+          editable: { type: "array", items: { type: "string" }, description: "Columns users can edit in the table" },
+          edit_mode: { type: "string", enum: %w[inline modal both] },
           write: { type: "boolean", description: "Save the file (default: only show the code)" },
           overwrite: { type: "boolean" }
         },

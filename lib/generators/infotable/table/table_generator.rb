@@ -18,6 +18,8 @@ module Infotable
       class_option :countless, type: :boolean, default: false, desc: "Skip the total count (big tables)"
       class_option :checkbox, type: :boolean, default: false, desc: "Row selection column"
       class_option :authorize, type: :string, desc: "Ruby expression over `controller` that decides who sees the table"
+      class_option :editable, type: :array, default: [], desc: "Columns users can edit in the table"
+      class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -79,7 +81,8 @@ module Infotable
             filter: enum_values ? :select : spec[:filter],
             enum_values: enum_values,
             searchable: %i[string text].include?(column.type) && enum_values.nil?,
-            primary_key: name == @model.primary_key.to_s
+            primary_key: name == @model.primary_key.to_s,
+            editable: options[:editable].include?(name) && name != @model.primary_key.to_s
           }
         end
       end
@@ -100,6 +103,7 @@ module Infotable
         lines << "countless" if options[:countless]
         lines << "checkbox_column" if options[:checkbox]
         lines << "row_click" if options[:row_click]
+        lines << "edit_mode :#{options[:edit_mode]}" if options[:edit_mode].present? && options[:edit_mode] != "inline"
         lines
       end
 
