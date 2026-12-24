@@ -140,12 +140,15 @@ module Infotable
       @pagy, @records = paginate(1)
     end
 
+    # The page's rows come back loaded: `@records.any?` in the view would otherwise be a query of its own
     def paginate(page)
-      if @table_class.countless?
-        pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
-      else
-        pagy(:offset, @query, limit: @per_page, page: page, raise_range_error: true)
-      end
+      pagy, records =
+        if @table_class.countless?
+          pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
+        else
+          pagy(:offset, @query, limit: @per_page, page: page, raise_range_error: true)
+        end
+      [ pagy, records.to_a ]
     end
 
     # Base query + scope + filters + search + sorting, shared by show/data, ids, footer and export

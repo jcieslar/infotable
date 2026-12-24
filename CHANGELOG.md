@@ -29,6 +29,7 @@
 - Changing columns in the drawer (hide, show, reorder, pin) with many rows loaded no longer restyles every cell: rows already in order are not rearranged, cells that are not pinned are not reset, and cells that stay pinned are updated in place. With 5000 rows loaded by infinite scroll, a column toggle takes 0.4 s instead of 1.2 s (2.2 s with a custom column order).
 - Tables with checkboxes no longer slow down as infinite scroll loads more rows: updating the selection bar and the header checkbox after each page scanned every loaded row (Stimulus collects all matches for each target lookup) and took 35 ms per page with 5000 rows loaded; it now takes under 0.1 ms.
 - The rows partial works out what is the same for every row (the theme's classes, checkbox label, column width styles) once per page instead of once per row: 15% fewer allocations for a page of 200 rows.
+- A table page runs one query fewer: the page's rows are loaded once, before the view asks whether there are any (that check was a `SELECT 1 AS one ... LIMIT` query of its own on every page).
 - Reading a cell calls the record's reader directly when the model defines it, instead of `try` (which asks Active Record's `respond_to?` first): a third fewer allocations in an export, 100k rows 1.4 s to 1.2 s on SQLite.
 
 ### Upgrade notes
