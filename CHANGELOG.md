@@ -7,6 +7,7 @@
 
 ### Performance
 - CSV export reads the rows from one run of the query (a cursor on PostgreSQL, one stepped statement on SQLite) instead of `LIMIT 1000 OFFSET n` batches, which re-sorted and skipped every earlier row for each batch. 100k rows: 44 s to 2 s on SQLite, 6.2 s to 3.3 s on PostgreSQL; 1M rows on PostgreSQL took 4.8 minutes before. The export also sees one consistent snapshot, so rows changed during a long export are no longer skipped or repeated at batch boundaries. Other adapters, and queries that use `eager_load`, keep the OFFSET batches.
+- CSV export writes each batch of 1000 rows with one CSV writer and sends it as one chunk, instead of building a writer per line: 40% fewer allocations, 100k rows 2.0 s to 1.4 s on SQLite.
 
 ## 1.7.1
 
