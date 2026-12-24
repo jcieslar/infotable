@@ -1,10 +1,14 @@
 # Tailwind CSS Setup for InfoTable
 
-InfoTable **requires** the `tailwindcss-rails` gem (Tailwind CSS v4). Tailwind only generates the classes it finds in files it scans, so it has to scan the gem's views, helpers, formatters and themes.
+InfoTable needs **Tailwind CSS v4** in your app: `tailwindcss-rails` 4.3 or newer (the Rails default), or Tailwind v4 from npm (`cssbundling-rails`, or your own build). The gem ships no CSS. Tailwind only generates the classes it finds in the files it scans, so your build has to scan the gem's views, helpers, formatters, themes and JavaScript.
 
-## How it works
+## Why the gem does not depend on tailwindcss-rails
 
-The gem ships `app/assets/tailwind/infotable/engine.css`, the entry point `tailwindcss-rails` looks for in Rails engines:
+Tailwind is a build tool of your app, not something the gem calls at runtime. Your Tailwind build compiles the gem's classes into your stylesheet, together with your own. A dependency would pull a CSS build tool (and its Tailwind binary) into every bundle that installs the gem, pin your Tailwind version to the gem's range, and rule out a Node build. The gem's own dummy app uses `tailwindcss-rails` as a development dependency.
+
+## tailwindcss-rails (4.3 or newer)
+
+The gem ships `app/assets/tailwind/infotable/engine.css`, the entry point `tailwindcss-rails` looks for in Rails engines (its engine support starts in 4.3.0):
 
 ```css
 @source "../../../views/infotable";
@@ -22,15 +26,35 @@ On every `tailwindcss:build` / `tailwindcss:watch`, `tailwindcss-rails` writes `
 @import "../builds/tailwind/infotable";
 ```
 
-The `@source` paths are relative to the gem, so this works the same in development, Docker, CI and production, for any way of installing the gem (RubyGems, `path:`, `git:`, vendored). There is nothing to generate or commit.
+The generated file points at the installed gem, so this works the same in development, Docker, CI and production, for any way of installing the gem (RubyGems, `path:`, `git:`, vendored). There is nothing to commit: `app/assets/builds` is not in version control.
 
-## Installation
-
-`rails generate infotable:install` adds the import line above. To do it by hand, add it after `@import "tailwindcss";` and build:
+`rails generate infotable:install` adds the import line (and stops with a message on `tailwindcss-rails` older than 4.3: `bundle update tailwindcss-rails`). To do it by hand, add it after `@import "tailwindcss";` and build:
 
 ```bash
-rails tailwindcss:build
+bin/rails tailwindcss:build
 ```
+
+## Tailwind v4 from npm (cssbundling-rails)
+
+Without `tailwindcss-rails`, `bin/rails infotable:tailwind_sources` writes the same `app/assets/builds/tailwind/infotable.css`. Import it from your Tailwind entry file:
+
+```css
+/* app/assets/stylesheets/application.tailwind.css */
+@import "tailwindcss";
+@import "../builds/tailwind/infotable";
+```
+
+The file holds the gem's path on the machine that writes it, so write it before every Tailwind build instead of committing it. In `package.json`:
+
+```json
+"scripts": {
+  "build:css": "bin/rails infotable:tailwind_sources && tailwindcss -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify"
+}
+```
+
+`bin/dev` (`yarn build:css --watch`) and `assets:precompile` (through `css:build`) then run it first. The installer adds the import line and writes the file once when it finds Tailwind v4 in `package.json` and no `tailwindcss-rails`.
+
+A setup that lists its sources itself can use `Infotable.tailwind_content_paths`, the globs of the same files (`@source` them, or put them in a JS config's `content`).
 
 ## Troubleshooting
 
@@ -40,15 +64,20 @@ rails tailwindcss:build
    ```bash
    grep -r "builds/tailwind/infotable" app/assets/
    ```
-2. Rebuild, which also regenerates `app/assets/builds/tailwind/infotable.css`:
+2. Rebuild, which also rewrites `app/assets/builds/tailwind/infotable.css`:
    ```bash
-   rails tailwindcss:build
+   bin/rails tailwindcss:build   # tailwindcss-rails
+   yarn build:css                # Tailwind from npm, with the script above
    ```
 3. Check that your layout loads the stylesheet:
    ```erb
    <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
    ```
 
-**Styles missing after upgrading to a version with themes:** the table's classes moved from the views into `lib/infotable/themes.rb`. The `@import "../builds/tailwind/infotable";` setup picks it up on the next build. If you list the gem's paths yourself (`@source` lines from an older installer, or a Tailwind v3 `content` array), add `lib/infotable/themes.rb` and `app/helpers/infotable` next to `lib/infotable/formatters`.
+**`Can't resolve '../builds/tailwind/infotable'`:** the generated file is missing. With `tailwindcss-rails` older than 4.3 it is never written: `bundle update tailwindcss-rails`. With Tailwind from npm, run `bin/rails infotable:tailwind_sources` (and add it to `build:css`).
+
+**Styles missing after upgrading to a version with themes:** the table's classes moved from the views into `lib/infotable/themes.rb`. The `@import "../builds/tailwind/infotable";` setup picks it up on the next build. If you list the gem's paths yourself (`@source` lines from an older installer, or a JS config's `content`), add `lib/infotable/themes.rb` and `app/helpers/infotable` next to `lib/infotable/formatters`, or switch to the import.
 
 **Upgrading from 0.x:** delete `app/assets/stylesheets/infotable.css(.erb)` and `app/assets/tailwind/infotable.css(.erb)`, replace `@import './infotable';` with `@import "../builds/tailwind/infotable";`, and drop the `infotable.css` entries from `.gitignore`.
+
+**Tailwind v3:** not supported. The gem's sources use Tailwind v4 (`@source`), and its classes are v4 classes.

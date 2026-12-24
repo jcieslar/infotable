@@ -53,10 +53,10 @@ That's it! You now have a fully functional datatable with sorting and pagination
 - Ruby 3.3+
 - PostgreSQL or SQLite (other databases are not supported). On SQLite, text filters and search ignore case for ASCII letters only (`ś` does not match `Ś`); PostgreSQL matches all letters
 - [Pagy](https://github.com/ddnexus/pagy) 43 (installed as a dependency)
-- Tailwind CSS v4 (via `tailwindcss-rails` gem) - **Required for styling**
+- Tailwind CSS v4 in your app - **Required for styling**: `tailwindcss-rails` 4.3 or newer (its support for engines starts there), or Tailwind v4 from npm (`cssbundling-rails`). See [docs/tailwind.md](docs/tailwind.md)
 - Hotwire (Turbo + Stimulus)
 
-**Note:** InfoTable uses pure Tailwind CSS utility classes for all styling. No custom CSS is included or required.
+**Note:** InfoTable uses pure Tailwind CSS utility classes for all styling. No custom CSS is included or required. The gem does not depend on `tailwindcss-rails`: Tailwind is your app's build tool, and your build compiles the gem's classes with your own. A dependency would add a CSS build tool to every bundle, tie your Tailwind version to the gem's and rule out a Node build.
 
 ## Installation
 
@@ -69,15 +69,15 @@ rails generate infotable:install
 
 The installer will:
 - Auto-detect your JavaScript bundler (importmap, esbuild, webpack, vite)
-- Configure Tailwind CSS (v4 or v3) to scan InfoTable views
+- Make your Tailwind v4 build scan the gem (`@import "../builds/tailwind/infotable";`), after checking for `tailwindcss-rails` 4.3+ or Tailwind v4 in `package.json`
 - Mount engine routes
 - Create `app/infotable/` directory
 - Generate configuration file
 
 **After installation:**
 ```bash
-# Rebuild Tailwind to include InfoTable styles
-rails tailwindcss:build
+# Rebuild Tailwind to include InfoTable styles (with Tailwind from npm: yarn build:css)
+bin/rails tailwindcss:build
 
 # Restart your Rails server
 rails server

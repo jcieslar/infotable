@@ -18,7 +18,18 @@ Then run:
 bundle install
 ```
 
-### Step 2: Run the Installer
+### Step 2: Tailwind CSS v4
+
+InfoTable needs Tailwind CSS v4 in your app, and the installer stops (before changing anything) without it. With `tailwindcss-rails` (4.3 or newer):
+
+```bash
+bundle add tailwindcss-rails
+bin/rails tailwindcss:install
+```
+
+Tailwind v4 from npm (`cssbundling-rails`) works too, see [Tailwind CSS](tailwind.md). The gem does not depend on either: Tailwind is your app's build tool.
+
+### Step 3: Run the Installer
 
 The installer will automatically detect your setup and configure accordingly:
 
@@ -27,20 +38,12 @@ rails generate infotable:install
 ```
 
 This will:
+- ✅ Check for `tailwindcss-rails` 4.3+ or Tailwind v4 in `package.json`
 - ✅ Mount the engine routes
 - ✅ Create `app/infotable/` directory for your table definitions
 - ✅ Detect your JavaScript bundler and configure it
-- ✅ Configure Tailwind CSS (if present) to scan InfoTable views
+- ✅ Make your Tailwind build scan the gem (`@import "../builds/tailwind/infotable";`)
 - ✅ Create an initializer for configuration
-
-### Step 3: Install Tailwind CSS (if not already installed)
-
-InfoTable uses Tailwind CSS for styling. If you don't have it:
-
-```bash
-bundle add tailwindcss-rails
-rails tailwindcss:install
-```
 
 ## Manual Setup (by Bundler)
 
@@ -133,66 +136,27 @@ npm install @hotwired/stimulus sortablejs
 
 ## Tailwind CSS Configuration
 
-InfoTable uses **pure Tailwind CSS** - no custom CSS required! The installer automatically configures Tailwind to scan the gem's views.
-
-### Tailwind v4 (Rails 8+ default with tailwindcss-rails)
-
-**What the installer does automatically:**
-
-The installer detects Tailwind v4 and adds `@source` directives to your Tailwind CSS file (`app/assets/tailwind/application.css` or `app/assets/stylesheets/application.tailwind.css`):
+InfoTable uses **pure Tailwind CSS** - no custom CSS required! Your Tailwind entry file imports the gem's sources:
 
 ```css
+/* app/assets/tailwind/application.css (tailwindcss-rails) */
 @import "tailwindcss";
-
-/* InfoTable gem - Added by InfoTable installer */
-@source "../../infotable";
-@source "/path/to/gem/app/views/infotable";
-@source "/path/to/gem/app/helpers/infotable";
-@source "/path/to/gem/app/assets/javascripts/infotable";
-@source "/path/to/gem/lib/infotable/formatters";
-@source "/path/to/gem/lib/infotable/themes.rb";
+@import "../builds/tailwind/infotable";
 ```
+
+`tailwindcss-rails` (4.3 or newer) writes `app/assets/builds/tailwind/infotable.css` on every build, from the gem's `app/assets/tailwind/infotable/engine.css`. With Tailwind from npm, `bin/rails infotable:tailwind_sources` writes it: run it before every Tailwind build (see [Tailwind CSS](tailwind.md)).
 
 **After installation:**
 
 1. Rebuild Tailwind:
 ```bash
-rails tailwindcss:build
+bin/rails tailwindcss:build   # or yarn build:css with Tailwind from npm
 ```
 
 2. Verify your layout loads Tailwind CSS:
 ```erb
 <!-- In app/views/layouts/application.html.erb -->
 <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
-```
-
-### Tailwind v3 (JavaScript config)
-
-**What the installer does automatically:**
-
-For Tailwind v3, the installer adds gem paths to your Tailwind config (`config/tailwind.config.js` or `tailwind.config.js`):
-
-```javascript
-module.exports = {
-  content: [
-    './app/views/**/*.html.erb',
-    './app/helpers/**/*.rb',
-    './app/javascript/**/*.js',
-    './app/infotable/**/*.rb',  // Your table definitions
-    '/path/to/gem/app/views/infotable/**/*.{erb,rb}',  // Gem views
-    '/path/to/gem/app/assets/javascripts/infotable/**/*.js',  // Gem JavaScript (for dynamic classes)
-    '/path/to/gem/lib/infotable/formatters/**/*.rb',  // Gem formatters
-    '/path/to/gem/lib/infotable/themes.rb',  // Gem themes (the table's classes)
-  ],
-  // ... rest of config
-}
-```
-
-**After installation:**
-
-Rebuild Tailwind:
-```bash
-rails tailwindcss:build
 ```
 
 ## Routes Configuration
@@ -230,8 +194,8 @@ After installation, rebuild your assets and test:
 # If using esbuild/webpack/vite
 npm run build
 
-# If using Tailwind
-rails tailwindcss:build
+# Tailwind (yarn build:css with Tailwind from npm)
+bin/rails tailwindcss:build
 
 # Restart your Rails server
 rails server
@@ -307,7 +271,7 @@ This is the most common issue! It means Tailwind CSS is either:
 
 1. **Rebuild Tailwind:**
 ```bash
-rails tailwindcss:build
+bin/rails tailwindcss:build   # or yarn build:css with Tailwind from npm
 ```
 
 2. **Verify your layout loads Tailwind CSS:**
@@ -323,27 +287,9 @@ or
 
 3. **Check Tailwind configuration:**
 
-**For Tailwind v4** (Rails 8+ with tailwindcss-rails):
-- Open `app/assets/tailwind/application.css` or `app/assets/stylesheets/application.tailwind.css`
-- Verify it includes:
-  ```css
-  @source "../../infotable";
-  @source "/path/to/gem/app/views/infotable";
-  @source "/path/to/gem/app/helpers/infotable";
-@source "/path/to/gem/app/helpers/infotable";
-  @source "/path/to/gem/app/assets/javascripts/infotable";
-  @source "/path/to/gem/lib/infotable/formatters";
-  @source "/path/to/gem/lib/infotable/themes.rb";
-  ```
-
-**For Tailwind v3** (JavaScript config):
-- Open `config/tailwind.config.js` or `tailwind.config.js`
-- Verify the `content` array includes:
-  - `'./app/infotable/**/*.rb'` (your table definitions)
-  - `'/path/to/gems/infotable-x.x.x/app/views/infotable/**/*.{erb,rb}'` (gem views)
-  - `'/path/to/gems/infotable-x.x.x/app/assets/javascripts/infotable/**/*.js'` (gem JavaScript - **important for dynamic classes**)
-  - `'/path/to/gems/infotable-x.x.x/lib/infotable/formatters/**/*.rb'` (gem formatters)
-  - `'/path/to/gems/infotable-x.x.x/lib/infotable/themes.rb'` (gem themes)
+- Your Tailwind entry file (`app/assets/tailwind/application.css`, or `app/assets/stylesheets/application.tailwind.css` with Tailwind from npm) includes `@import "../builds/tailwind/infotable";`
+- `app/assets/builds/tailwind/infotable.css` exists after a build. If not: `bundle update tailwindcss-rails` (it needs 4.3 or newer), or run `bin/rails infotable:tailwind_sources` with Tailwind from npm
+- More in [Tailwind CSS](tailwind.md#troubleshooting)
 
 4. **Restart your Rails server**
 

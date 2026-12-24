@@ -34,7 +34,12 @@ Gem::Specification.new do |spec|
   # Pagination
   spec.add_dependency "pagy", "~> 43.0"
 
+  # No Tailwind dependency: the gem ships no CSS. The host's Tailwind v4 build (tailwindcss-rails
+  # 4.3+, or Tailwind from npm) compiles the classes the gem's views and themes use, so the app
+  # keeps its own Tailwind version and no CSS build tool is added to its runtime bundle.
+
   # Development dependencies
+  spec.add_development_dependency "tailwindcss-rails", ">= 4.3" # the dummy app's CSS; 4.3 builds engines' engine.css
   spec.add_development_dependency "pg"
   spec.add_development_dependency "puma"
   spec.add_development_dependency "propshaft"
