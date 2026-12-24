@@ -21,6 +21,10 @@ export default class extends Controller {
     this.selected = new Set()
     this.selectionScope = null
     this.totalCount = null
+    // Loaded row checkboxes and how many are ticked, counted as they come and go, so the header
+    // checkbox does not scan every loaded row each time infinite scroll appends a page
+    this.rowBoxCount = 0
+    this.checkedRowBoxCount = 0
   }
 
   connect() {
@@ -265,6 +269,14 @@ export default class extends Controller {
   // Fires for rows added later (next page, infinite scroll) so they pick up the selection
   rowCheckboxTargetConnected(checkbox) {
     checkbox.checked = this.selected.has(checkbox.value)
+    this.rowBoxCount++
+    if (checkbox.checked) this.checkedRowBoxCount++
+    this.scheduleRenderSelection()
+  }
+
+  rowCheckboxTargetDisconnected(checkbox) {
+    this.rowBoxCount--
+    if (checkbox.checked) this.checkedRowBoxCount--
     this.scheduleRenderSelection()
   }
 
@@ -281,6 +293,7 @@ export default class extends Controller {
   toggleRow(event) {
     const checkbox = event.currentTarget
     checkbox.checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
+    this.checkedRowBoxCount += checkbox.checked ? 1 : -1
     this.renderSelection()
   }
 
@@ -290,6 +303,7 @@ export default class extends Controller {
       checkbox.checked = checked
       checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
     })
+    this.checkedRowBoxCount = checked ? this.rowBoxCount : 0
     this.renderSelection()
   }
 
@@ -297,34 +311,45 @@ export default class extends Controller {
     this.selected.clear()
     this.hideBatchNote()
     this.rowCheckboxTargets.forEach(checkbox => { checkbox.checked = false })
+    this.checkedRowBoxCount = 0
     this.renderSelection()
+  }
+
+  // The first element with this target. Stimulus' own lookup (this.batchBarTarget) collects every
+  // match in the controller first: 5 ms a call with 5000 rows loaded, against microseconds here.
+  firstTarget(name) {
+    return this.element.querySelector(`[data-${this.identifier}-target~="${name}"]`)
   }
 
   renderSelection() {
     const count = this.selected.size
 
-    if (this.hasBatchBarTarget) {
-      this.batchBarTarget.classList.toggle("hidden", count === 0)
-      this.batchBarTarget.classList.toggle("flex", count > 0)
+    const batchBar = this.firstTarget("batchBar")
+    if (batchBar) {
+      batchBar.classList.toggle("hidden", count === 0)
+      batchBar.classList.toggle("flex", count > 0)
     }
-    if (this.hasBatchCountTarget) {
-      this.batchCountTarget.textContent = this.batchCountTarget.dataset.template.replace("__COUNT__", count)
+    const batchCount = this.firstTarget("batchCount")
+    if (batchCount) {
+      batchCount.textContent = batchCount.dataset.template.replace("__COUNT__", count)
     }
     let allOnPageChecked = false
-    if (this.hasSelectAllTarget) {
-      const boxes = this.rowCheckboxTargets
-      const checkedOnPage = boxes.filter(box => box.checked).length
-      allOnPageChecked = boxes.length > 0 && checkedOnPage === boxes.length
-      this.selectAllTarget.checked = allOnPageChecked
-      this.selectAllTarget.indeterminate = checkedOnPage > 0 && checkedOnPage < boxes.length
+    const selectAll = this.firstTarget("selectAll")
+    if (selectAll) {
+      const boxes = this.rowBoxCount
+      const checkedOnPage = this.checkedRowBoxCount
+      allOnPageChecked = boxes > 0 && checkedOnPage === boxes
+      selectAll.checked = allOnPageChecked
+      selectAll.indeterminate = checkedOnPage > 0 && checkedOnPage < boxes
     }
 
     // Offer "select all N matching" once every loaded row is ticked and more rows match
-    if (this.hasSelectAllMatchingTarget) {
+    const selectAllMatching = this.firstTarget("selectAllMatching")
+    if (selectAllMatching) {
       const offer = this.idsUrlValue !== "" && allOnPageChecked && this.totalCount !== null && this.totalCount > count
-      this.selectAllMatchingTarget.hidden = !offer
+      selectAllMatching.hidden = !offer
       if (offer) {
-        this.selectAllMatchingTarget.textContent = this.selectAllMatchingTarget.dataset.template.replace("__COUNT__", this.totalCount)
+        selectAllMatching.textContent = selectAllMatching.dataset.template.replace("__COUNT__", this.totalCount)
       }
     }
 
@@ -351,7 +376,9 @@ export default class extends Controller {
       const { ids, truncated } = await response.json()
 
       ids.forEach(id => this.selected.add(String(id)))
-      this.rowCheckboxTargets.forEach(box => { box.checked = this.selected.has(box.value) })
+      const boxes = this.rowCheckboxTargets
+      boxes.forEach(box => { box.checked = this.selected.has(box.value) })
+      this.checkedRowBoxCount = boxes.filter(box => box.checked).length
       this.renderSelection()
       if (truncated) this.showBatchNote(ids.length)
     } catch (e) {
