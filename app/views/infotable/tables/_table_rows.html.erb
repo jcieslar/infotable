@@ -1,8 +1,16 @@
 <%
+  # The same for every row: worked out once per page, not once per record
   theme = local_assigns[:theme] || infotable_theme(table_class)
   row_class = "infotable-row group relative #{theme[:row]}"
   checkbox_cell_class = "#{theme[:cell_padding]} w-10"
   cell_class = "#{theme[:cell_padding]} whitespace-nowrap #{theme[:text_size]} #{theme[:td]}"
+  row_link_enabled = table_class.row_link_enabled?
+  clickable = table_class.row_clickable?
+  checkbox_enabled = table_class.checkbox_enabled?
+  select_row_label = t('infotable.batch.select_row')
+  edit_row_label = t('infotable.editing.edit_row')
+  columns = table_class.columns
+  cell_width_styles = columns.map { |column| infotable_cell_width_style(column, ellipsis: true) }
 
   # Editing (`editable:` columns), decided once per render: which cells open an inline editor,
   # whether rows get an edit button (modal)
@@ -21,11 +29,7 @@
 %>
 <% records.each do |record| %>
   <%
-    row_link_enabled = table_class.row_link_enabled?
     row_url = row_link_enabled ? table_class.row_link_url(record) : nil
-  %>
-  <%
-    clickable = table_class.row_clickable?
     row_dom_id = dom_id(record) if record.respond_to?(:to_key) && record.to_key.present?
     row_data = table_class.row_data_for(record).transform_keys { |key| key.to_s.dasherize }
     row_data["row-link"] = row_url if row_url
@@ -36,11 +40,11 @@
   %>
   <tr <%= tag.attributes(id: row_dom_id, data: row_data) %>
       class="<%= row_class %> <%= 'cursor-pointer' if clickable %> <%= table_class.row_classes_for(record) %>">
-    <% if table_class.checkbox_enabled? %>
+    <% if checkbox_enabled %>
       <td class="<%= checkbox_cell_class %>">
         <input type="checkbox"
                value="<%= table_class.checkbox_value(record) %>"
-               aria-label="<%= t('infotable.batch.select_row') %>"
+               aria-label="<%= select_row_label %>"
                data-infotable--table-target="rowCheckbox"
                data-action="change->infotable--table#toggleRow"
                class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
@@ -49,17 +53,17 @@
     <% if modal %>
       <td class="<%= checkbox_cell_class %>">
         <% if can_edit %>
-          <button type="button" data-infotable-edit-row aria-label="<%= t('infotable.editing.edit_row') %>" class="inline-flex items-center justify-center <%= theme[:row_edit_button] %>">
+          <button type="button" data-infotable-edit-row aria-label="<%= edit_row_label %>" class="inline-flex items-center justify-center <%= theme[:row_edit_button] %>">
             <svg class="h-4 w-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg>
           </button>
         <% end %>
       </td>
     <% end %>
-    <% table_class.columns.each do |column| %>
+    <% columns.each_with_index do |column, index| %>
       <% editable = can_edit && inline_columns.include?(column[:name]) %>
       <td data-column-name="<%= column[:name] %>"
           data-default-visible="<%= column[:visible] %>"
-          style="<%= infotable_cell_width_style(column, ellipsis: true) %>"
+          style="<%= cell_width_styles[index] %>"
           class="<%= editable ? editable_cell_class : cell_class %>"<% if editable %> data-editable tabindex="0" aria-describedby="<%= edit_hint_id %>"<% end %>>
         <%= format_cell_value(record, column, table_class) %>
       </td>

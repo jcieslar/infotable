@@ -103,7 +103,7 @@ export default class extends Controller {
   updatedRowTargetConnected(row) {
     row.removeAttribute("data-infotable--editor-target")
     const table = this.application.getControllerForElementAndIdentifier(this.element, "infotable--table")
-    table?.applyOrderAndVisibility()
+    table?.layOutAddedRows() // the table lays out inserted rows; done now, before the focus and the event
 
     const pending = this.pending
     if (pending?.row === row.id) {
