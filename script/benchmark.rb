@@ -268,17 +268,24 @@ module Bench
       "case", "median", "min", "max", "ttfb", "sql", "sql_ms", "view_ms", "allocs", "rss_mb", "errors", "work")
   end
 
-  # Every statement the case runs, with its plan (EXPLAIN ANALYZE on PostgreSQL)
+  # Every statement the case runs, with its plan (EXPLAIN ANALYZE on PostgreSQL). An export's
+  # cursor (DECLARE ... CURSOR FOR) is planned for a fast start, so it shows that plan too.
   def explain(path, params)
     statements = []
     sub = ActiveSupport::Notifications.subscribe("sql.active_record") do |event|
       payload = event.payload
-      statements << payload[:sql] if payload[:sql].start_with?("SELECT") && !payload[:cached] && payload[:name] != "SCHEMA"
+      statements << payload[:sql] if payload[:sql].start_with?("SELECT", "DECLARE") && !payload[:cached] && payload[:name] != "SCHEMA"
     end
     call(path, params)
     ActiveSupport::Notifications.unsubscribe(sub)
     statements.uniq.first(5).each do |sql|
       puts "\n#{sql}"
+      if sql.start_with?("DECLARE")
+        puts "  -- the cursor's plan:"
+        connection.select_all("EXPLAIN #{sql}").rows.each { |row| puts "  #{row.last}" }
+        sql = sql[/CURSOR FOR (.*)\z/m, 1]
+        puts "  -- the same query run in full:"
+      end
       plan = connection.select_all(postgresql? ? "EXPLAIN (ANALYZE, BUFFERS) #{sql}" : "EXPLAIN QUERY PLAN #{sql}")
       plan.rows.each { |row| puts "  #{row.last}" }
     end
