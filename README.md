@@ -252,6 +252,14 @@ The block receives the controller, so you can scope by the current user:
 query { |controller| controller.current_user.projects }
 ```
 
+A `limit` or `offset` in the query picks the table's rows:
+
+```ruby
+query { Order.order(created_at: :desc).limit(100) } # the 100 newest orders, 25 per page
+```
+
+The relation is then read as a sub-select aliased as the model's table, like `query_sql`, so pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching" and the CSV export stay inside those 100 rows (a scope with a `limit` of its own works the same way). Column SQL can only refer to the sub-select's columns: `sql: "orders.total"` or a select alias such as `sql: "orders.items_count"`, not a joined table or an aggregate (`virtual_sql:`).
+
 #### `query_sql`
 Define data source using raw SQL. A `model:` is required; it supplies the column types and the table alias. The SQL is wrapped in a sub-select, so filters, search, sorting, pagination and export all work:
 
@@ -411,7 +419,7 @@ scope_counts false                                           # tabs without row 
 
 - The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
 - Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
-- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count.
+- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count. With an async query executor they run while the page loads (see [Large tables](#large-tables)).
 - Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
 - Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
 
@@ -448,6 +456,14 @@ What gets slower as a table grows (times measured with 1M rows):
 - **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
 - **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
 - **CSV export** runs the query once and streams it in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
+- **Scope tab counts and footer totals** are queries of their own on every load of the table (a `COUNT` per tab besides the current one, one query for all the totals). Give Active Record an async query executor and they run on other database connections while the page's own count and rows load:
+
+  ```ruby
+  # config/application.rb
+  config.active_record.async_query_executor = :global_thread_pool
+  ```
+
+  A page with four tabs and two totals takes 57 ms instead of 82 ms over 100,000 PostgreSQL rows, 68 ms instead of 124 ms over 1M. Each of those queries holds a connection while it runs, so the pool (`max_connections`, `pool` before Rails 8.1, in `database.yml`) needs room for the executor's threads (`config.active_record.global_executor_concurrency`, default 4) besides the app's own, and settings your app makes on its request's connection (a `search_path` per tenant, a session variable) do not reach them. Without an executor, and inside a transaction (Active Record runs no async query there), they run one after another.
 - **Infinite scroll** keeps every loaded row in the page. Thousands of rows work (a column change with 5,000 rows loaded takes about 0.4 s), but each one costs browser memory: pagination suits tables people read deep into.
 
 To measure your own changes on big tables: `ruby script/benchmark.rb --help` (seeds 100k or 1M rows on PostgreSQL or SQLite and times every endpoint; `--browser` times infinite scroll in headless Chrome).
@@ -1159,6 +1175,7 @@ document.addEventListener("infotable:row-updated", (event) => console.log(event.
 3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
 4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
 5. A select takes only one of its `options` (a Proc is run again for the save, in the same view context as for the form), and blank only where the select offers a blank option (the attribute is empty and the select is not `required`). Any other value is a 422 with an error on the attribute ("is not included in the list") and nothing is saved.
+6. A number its column cannot hold (an integer past the column's size, a decimal past its precision: `numeric(8,2)` on PostgreSQL holds less than 10^6) is a 422 with "is invalid" on the attribute, and nothing is saved.
 
 These checks guard the form, not your data: keep the model's own validations (`inclusion`, `numericality`, `presence`...), because other code paths write the same records.
 

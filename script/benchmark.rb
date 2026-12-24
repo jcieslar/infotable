@@ -9,6 +9,7 @@
 #   BUNDLE_GEMFILE=<Gemfile that eval_gemfile's ours and adds stackprof> \
 #     ruby script/benchmark.rb --rows 100000 --profile export_users
 #   ruby script/benchmark.rb --compare before.json,after.json
+#   ruby script/benchmark.rb --async --only scope_tabs_totals  # with config.active_record.async_query_executor
 #
 # Each --rows value gets its own database (PostgreSQL infotable_bench_<rows>, SQLite
 # <INFOTABLE_BENCH_DIR or test/dummy/storage>/bench_<rows>.sqlite3), seeded once and reused.
@@ -19,7 +20,7 @@ require "bundler/setup"
 require "optparse"
 require "json"
 
-options = { db: "postgresql", rows: 100_000, runs: 5, only: nil, json: nil, explain: nil, browser: false, per_page: 200 }
+options = { db: "postgresql", rows: 100_000, runs: 5, only: nil, json: nil, explain: nil, browser: false, per_page: 200, async: false }
 OptionParser.new do |o|
   o.banner = "Usage: ruby script/benchmark.rb [options]"
   o.on("--db NAME", %w[postgresql sqlite3], "postgresql (default) or sqlite3") { options[:db] = _1 }
@@ -31,6 +32,7 @@ OptionParser.new do |o|
   o.on("--profile CASE", "StackProf wall profile of a case (stackprof Gemfile: see the script header)") { options[:profile] = _1.to_sym }
   o.on("--browser", "Infinite scroll and column changes in headless Chrome") { options[:browser] = true }
   o.on("--per-page N", Integer, "Rows per appended page with --browser (default 200)") { options[:per_page] = _1 }
+  o.on("--async", "Give Active Record an async query executor (:global_thread_pool)") { options[:async] = true }
   o.on("--compare BEFORE,AFTER", Array, "Median change between two --json files") { options[:compare] = _1 }
 end.parse!(ARGV)
 
@@ -60,6 +62,8 @@ ENV["DATABASE_URL"] =
     "postgres:///infotable_bench_#{options[:rows]}#{'?prepared_statements=false' if options[:explain]}"
   end
 
+require File.join(root, "test/dummy/config/application")
+Rails.application.config.active_record.async_query_executor = :global_thread_pool if options[:async]
 require File.join(root, "test/dummy/config/environment")
 
 module Bench
@@ -150,6 +154,7 @@ module Bench
   def cases(rows)
     deep = [ rows / 200, 1 ].max # the middle of the table at 100 rows per page
     users = "/infotable/tables/users_table"
+    overview = "/infotable/tables/users_overview_table"
     posts = "/infotable/tables/posts_table"
     {
       host_page: [ "/users", {}, :page ],
@@ -161,6 +166,8 @@ module Bench
       filter_text: [ "#{users}/data", { per_page: 100, filters: { name: { op: "contains", value: "777" } } }, :rows ],
       filter_number: [ "#{users}/data", { per_page: 100, filters: { age: { op: "gte", value: "70" } } }, :rows ],
       filter_select: [ "#{users}/data", { per_page: 100, filters: { company: { value: [ "Company 7", "Company 8" ] } } }, :rows ],
+      scope_tabs_totals: [ "#{overview}/data", { per_page: 100 }, :rows ],
+      scope_tabs_totals_sorted: [ "#{overview}/data", { per_page: 100, sort_column: "salary", sort_direction: "desc", page: 3 }, :rows ],
       posts_first_page: [ "#{posts}/data", { per_page: 200 }, :rows ],
       posts_next_page: [ "#{posts}/data.turbo_stream", { per_page: 200, page: 10 }, :rows ],
       posts_sort_virtual: [ "#{posts}/data", { per_page: 200, sort_column: "comments_count", sort_direction: "desc" }, :rows ],
@@ -325,7 +332,8 @@ end
 
 cases = cases.slice(*options[:only]) if options[:only]
 puts "InfoTable #{Infotable::VERSION} | #{Bench.connection.adapter_name} | #{options[:rows]} rows | " \
-     "#{options[:runs]} runs per case | ruby #{RUBY_VERSION}#{' +YJIT' if defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?}"
+     "#{options[:runs]} runs per case | ruby #{RUBY_VERSION}#{' +YJIT' if defined?(RubyVM::YJIT) && RubyVM::YJIT.enabled?}" \
+     "#{" | async queries: #{ActiveRecord.async_query_executor}" if ActiveRecord.async_query_executor}"
 Bench.header
 results = cases.to_h do |name, (path, params, kind)|
   result = Bench.measure(name, path, params, kind, options[:runs])

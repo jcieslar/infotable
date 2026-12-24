@@ -42,6 +42,9 @@ Rails.application.configure do
   # Print deprecation notices to the stderr.
   config.active_support.deprecation = :stderr
 
+  # Footer totals and scope tab counts run next to the page's own queries (see TablesController#start_frame_queries)
+  config.active_record.async_query_executor = :global_thread_pool
+
   # Raises error for missing translations.
   # config.i18n.raise_on_missing_translations = true
 

@@ -11,9 +11,10 @@ module Infotable
     AGGREGATES = %i[sum avg min max count].freeze
 
     # A tab above the rows (`scope`): a named narrowing of the table's query. No block: every row.
+    # A LIMIT or OFFSET of its own picks rows the way the query's does (see Base.rows_of).
     Scope = Data.define(:name, :label, :block) do
       def apply(query, controller)
-        block ? block.call(query, controller) : query
+        block ? Base.rows_of(block.call(query, controller)) : query
       end
     end
 
@@ -676,16 +677,29 @@ module Infotable
         @height_settings[:max_height] || Infotable.configuration.table_max_height
       end
 
-      # Get the base query
+      # The table's rows: the `query` block's relation (see rows_of) or the query_sql sub-select
       def base_query(context = nil)
         if @table_query
-          @table_query.call(context)
+          rows_of(@table_query.call(context))
         elsif @table_query_sql
           model = @table_query_sql[:model]
           model.from(Arel.sql("(#{@table_query_sql[:sql]}) AS #{model.connection.quote_table_name(model.table_name)}"))
         else
           raise Infotable::Error, "No query or query_sql defined for #{name}"
         end
+      end
+
+      # A relation whose LIMIT or OFFSET picks its rows (`order(age: :desc).limit(10)`) as a sub-select
+      # aliased as the model's table, like query_sql: paging, counts, filters, search, sorting and
+      # totals then work inside those rows instead of replacing the LIMIT. The sub-select keeps its
+      # ORDER BY; preloads carry over (eager_load ones as preloads). Any other relation is returned as it is.
+      def rows_of(query)
+        return query unless query.limit_value || query.offset_value
+
+        model = query.model
+        preloads = query.preload_values + query.includes_values + query.eager_load_values
+        rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
+        preloads.any? ? rows.preload(*preloads) : rows
       end
 
       # Raw cell value of a record for a column (value: proc, attribute or association)
@@ -717,15 +731,15 @@ module Infotable
       # The footer totals over every row `query` matches (not one page), in one SQL query:
       # { column name => value }. The query becomes a sub-select, so grouped (virtual_sql) and
       # query_sql tables work: a virtual column is aggregated by its alias, a sql: column by its
-      # expression, any other column as table.column.
-      def aggregate_values(query)
+      # expression, any other column as table.column. async: true answers an ActiveRecord::Promise
+      # of them (the query runs on the async query executor, or right away without one).
+      def aggregate_values(query, async: false)
         aggregated = aggregate_columns
         return {} if aggregated.empty?
 
         model = query.model
         connection = model.connection
-        # ORDER BY only matters to a sub-select when a LIMIT picks the rows (a "top 10" query)
-        inner = query.limit_value || query.offset_value ? query : query.unscope(:order)
+        inner = rows_of(query).unscope(:order) # a LIMIT's ORDER BY stays inside rows_of's sub-select
         inner = inner.select(model.arel_table[Arel.star]) if inner.select_values.empty?
 
         selects = aggregated.each_with_index.map do |column, i|
@@ -738,9 +752,11 @@ module Infotable
           "#{column[:aggregate].upcase}(#{ref}) AS infotable_aggregate_#{i}"
         end
 
-        result = connection.select_all("SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer", "Infotable aggregates")
-        values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
-        aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+        sql = "SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer"
+        connection.select_all(sql, "Infotable aggregates", async: async).then do |result|
+          values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
+          aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+        end
       end
 
       # SQLite returns plain numbers and strings: read sum/min/max of a model attribute the way the

@@ -35,6 +35,7 @@ class LocalesTest < ActiveSupport::TestCase
   end
 
   test "an app can override a shipped translation" do
+    I18n.backend.eager_load! # translations stored before the first lookup would be loaded over
     I18n.backend.store_translations(:de, infotable: { table: { buttons: { export_csv: "Mein Export" } } })
     assert_equal "Mein Export", I18n.t("infotable.table.buttons.export_csv", locale: :de)
     assert_equal "Filter", I18n.t("infotable.table.buttons.filters", locale: :de)

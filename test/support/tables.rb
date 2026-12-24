@@ -195,3 +195,40 @@ end
 class UncountedScopedTable < ScopedUsersTable
   scope_counts false
 end
+
+# The query's own LIMIT picks the rows: the two oldest users of create_users (Bob 45, Alice 30), not Carol (22)
+class OldestUsersTable < Infotable::Base
+  query { User.order(age: :desc).limit(2) }
+  per_page 1
+  checkbox_column
+  scope :all
+  scope :active do |query| query.where(status: "active") end
+  scope :youngest do |query| query.reorder(:age).limit(1) end
+  column :name, sortable: true, searchable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[active inactive pending]
+  column :age, type: :integer, sortable: true, aggregate: :sum
+end
+
+class AllButFirstUsersTable < Infotable::Base
+  query { User.order(:id).offset(1) }
+  column :name
+end
+
+class OldestSqlUsersTable < Infotable::Base
+  query_sql "SELECT u.* FROM users u ORDER BY u.age DESC LIMIT 2", model: User
+  column :name, sortable: true
+end
+
+class LatestPostsTable < Infotable::Base
+  query { Post.includes(:author).order(id: :desc).limit(2) }
+  column :title
+  column :author, value: ->(post) { post.author.name }
+end
+
+# balance is numeric(8,2): PostgreSQL refuses 10^6 and more (SQLite stores any number)
+class BalanceEditTable < Infotable::Base
+  query { User.all }
+  edit_mode :both
+  column :name, editable: true
+  column :balance, type: :decimal, editable: true
+end

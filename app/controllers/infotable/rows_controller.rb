@@ -49,21 +49,12 @@ module Infotable
       head :forbidden unless @table_class.edit_authorized?(self, @record)
     end
 
-    # The table's query with its preloads: the same rows, scoped the same way, as the table shows.
-    # find_by would replace the query's LIMIT and apply its OFFSET to the one row, so a query with
-    # either is read as a sub-select aliased as the model's table (like query_sql).
+    # The table's query with its preloads: the same rows, scoped the same way, as the table shows
+    # (a LIMIT or OFFSET of the query bounds them, see Base.rows_of)
     def find_row(id)
       query = @table_class.base_query(self)
-      query = rows_of(query) if query.limit_value || query.offset_value
       query = query.preload(*@table_class.preloads) if @table_class.preloads.any?
       query.find_by(query.model.primary_key => id)
-    end
-
-    def rows_of(query)
-      model = query.model
-      preloads = query.preload_values + query.includes_values
-      rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
-      preloads.any? ? rows.preload(*preloads) : rows
     end
 
     # The editable attributes (only the edited cell's one for an inline edit); anything else is dropped
@@ -92,14 +83,25 @@ module Infotable
       false
     end
 
-    # A number too large for its column (age=1e30) fails the save with an error on that attribute
+    # A number too large for its column fails the save with an error on that attribute: Active Model
+    # refuses an integer past the column's size (age=1e30), the database a decimal past its precision
+    # (numeric(8,2) holds less than 10^6). Nothing is saved; an attribute neither explains (an
+    # on_update that sets other columns) leaves the form's general error.
     def save(attributes)
       @table_class.update_record(@record, attributes, self)
-    rescue ActiveModel::RangeError
-      attributes.each_key do |name|
-        @record.errors.add(name, :invalid) unless @record.class.type_for_attribute(name).serializable?(@record.read_attribute(name))
-      end
+    rescue ActiveModel::RangeError, ActiveRecord::RangeError
+      attributes.each_key { |name| @record.errors.add(name, :invalid) if out_of_range?(name) }
       false
+    end
+
+    def out_of_range?(name)
+      value = @record.read_attribute(name)
+      return true unless @record.class.type_for_attribute(name).serializable?(value)
+
+      column = @record.class.columns_hash[name.to_s]
+      return false unless column&.type == :decimal && column.precision && value.is_a?(Numeric)
+
+      value.abs >= BigDecimal(10)**(column.precision - column.scale.to_i)
     end
 
     # The row re-read through the table's query (computed columns change too), or removed when

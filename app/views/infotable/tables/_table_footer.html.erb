@@ -10,7 +10,7 @@
       <td data-column-name="<%= column[:name] %>"
           data-default-visible="<%= column[:visible] %>"
           style="<%= infotable_cell_width_style(column, ellipsis: true) %>"
-          class="<%= cell_class %>"><% if column[:aggregate] %><span class="<%= theme[:footer_label] %>"><%= t("infotable.aggregates.#{column[:aggregate]}") %></span> <span data-aggregate="<%= column[:aggregate] %>"><%= infotable_aggregate_text(@table_class, column, @aggregates[column[:name]]) %></span><% end %></td>
+          class="<%= cell_class %>"><% if column[:aggregate] %><span class="<%= theme[:footer_label] %>"><%= t("infotable.aggregates.#{column[:aggregate]}") %></span> <span data-aggregate="<%= column[:aggregate] %>"><%= infotable_aggregate_text(@table_class, column, footer_totals[column[:name]]) %></span><% end %></td>
     <% end %>
   </tr>
 </tfoot>
