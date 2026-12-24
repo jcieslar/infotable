@@ -100,6 +100,28 @@ class ProcSelectEditTable < Infotable::Base
   column :status, editable: { options: %w[active inactive], required: true }
 end
 
+# The query's own LIMIT and OFFSET bound which rows can be edited
+class OldestEditTable < Infotable::Base
+  query { User.where.not(age: nil).order(age: :desc).limit(1) }
+  column :age, type: :integer, editable: true
+end
+
+class AllButFirstEditTable < Infotable::Base
+  query { User.order(:id).offset(1) }
+  column :name, editable: true
+end
+
+class TopAuthorEditTable < Infotable::Base
+  query { Author.left_joins(:posts).group("authors.id").select("authors.*, COUNT(posts.id) AS posts_n").order("posts_n DESC").limit(1) }
+  column :name, editable: true
+  column :posts_n, type: :integer, virtual: true, virtual_sql: "COUNT(posts.id)"
+end
+
+class OldestSqlEditTable < Infotable::Base
+  query_sql "SELECT u.* FROM users u WHERE u.age IS NOT NULL ORDER BY u.age DESC LIMIT 1", model: User
+  column :age, type: :integer, editable: true
+end
+
 class GuardedEditTable < Infotable::Base
   query { User.all }
   authorize { |controller| controller.params[:let_me_in] == "1" }

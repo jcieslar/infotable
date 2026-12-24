@@ -98,6 +98,48 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "the query's LIMIT and OFFSET bound the rows that can be edited" do
+    bob = User.create!(name: "Bob", email: "bob@example.com", age: 50)
+
+    get edit_path(@alice, table: "oldest_edit_table", column: "age")
+    assert_response :not_found
+    patch row_path(@alice, table: "oldest_edit_table"), params: { column: "age", row: { age: "99" } }, headers: STREAM
+    assert_response :not_found
+    assert_equal 30, @alice.reload.age
+
+    patch row_path(bob, table: "oldest_edit_table"), params: { column: "age", row: { age: "60" } }, headers: STREAM
+    assert_response :success
+    assert_equal "replace", doc.at_css("turbo-stream")["action"]
+    patch row_path(bob, table: "oldest_edit_table"), params: { column: "age", row: { age: "10" } }, headers: STREAM
+    assert_response :success
+    assert_equal "remove", doc.at_css("turbo-stream")["action"], "no longer the oldest: out of the query"
+
+    get edit_path(@alice, table: "all_but_first_edit_table", column: "name")
+    assert_response :not_found
+    get edit_path(@archived, table: "all_but_first_edit_table", column: "name")
+    assert_response :success, "an OFFSET row is found"
+
+    get edit_path(bob, table: "oldest_sql_edit_table", column: "age")
+    assert_response :not_found
+    get edit_path(@alice, table: "oldest_sql_edit_table", column: "age")
+    assert_response :success
+  end
+
+  test "a grouped query with a LIMIT edits only its rows and re-renders their computed columns" do
+    busy = Author.create!(name: "Busy")
+    2.times { |i| Post.create!(author: busy, title: "Post #{i}") }
+    idle = Author.create!(name: "Idle")
+    path = ->(author) { "/infotable/tables/top_author_edit_table/rows/#{author.id}" }
+
+    get "#{path.(idle)}/edit?column=name"
+    assert_response :not_found
+
+    patch path.(busy), params: { column: "name", row: { name: "Busier" } }, headers: STREAM
+    assert_response :success
+    assert_equal "Busier", busy.reload.name
+    assert_equal "2", doc.at_css("turbo-stream template td[data-column-name=posts_n]").text.strip
+  end
+
   test "authorize_edit refusing a row is a 403 and changes nothing" do
     get edit_path(@locked)
     assert_response :forbidden
