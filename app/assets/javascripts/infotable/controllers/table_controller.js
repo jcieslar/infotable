@@ -593,6 +593,10 @@ export default class extends Controller {
           cellMap.set(cell.dataset.columnName, cell)
         })
 
+        // Moving a cell makes the browser restyle the row: leave rows that are already in order
+        const target = storedOrder.filter(columnName => cellMap.has(columnName))
+        if (target.length === cells.length && target.every((columnName, i) => cells[i].dataset.columnName === columnName)) return
+
         storedOrder.forEach(columnName => {
           const cell = cellMap.get(columnName)
           if (cell) {
@@ -1091,6 +1095,10 @@ export default class extends Controller {
       rows.forEach(row => {
         const cells = row.querySelectorAll("td[data-column-name]")
         cells.forEach(cell => {
+          // Only pinned cells carry these styles, and one that stays pinned to its side is updated
+          // in place below: restyling cells that do not change makes the browser restyle the table
+          const side = cell.classList.contains('infotable-pinned-left') ? 'left' : cell.classList.contains('infotable-pinned-right') ? 'right' : null
+          if (!side || pinnedData[cell.dataset.columnName] === side) return
           cell.style.position = ''
           cell.style.left = ''
           cell.style.right = ''
@@ -1165,7 +1173,10 @@ export default class extends Controller {
           // Apply to cells in all rows
           rows.forEach(row => {
             const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
-            if (cell) {
+            if (cell?.classList.contains('infotable-pinned-left')) {
+              cell.style.setProperty('left', `${leftOffset}px`, 'important')
+              cell.style.setProperty('box-shadow', columnName === lastLeftPinned ? LEFT_EDGE : 'none', 'important')
+            } else if (cell) {
               // Get existing inline styles
               const existingStyles = cell.getAttribute('style') || ''
 
@@ -1213,7 +1224,10 @@ export default class extends Controller {
           // Apply to cells in all rows
           rows.forEach(row => {
             const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
-            if (cell) {
+            if (cell?.classList.contains('infotable-pinned-right')) {
+              cell.style.setProperty('right', `${rightOffset}px`, 'important')
+              cell.style.setProperty('box-shadow', columnName === firstRightPinned ? RIGHT_EDGE : 'none', 'important')
+            } else if (cell) {
               // Get existing inline styles
               const existingStyles = cell.getAttribute('style') || ''
 
