@@ -1,0 +1,237 @@
+require "test_helper"
+
+class EditingEndpointTest < ActionDispatch::IntegrationTest
+  STREAM = { "Accept" => "text/vnd.turbo-stream.html, text/html" }.freeze
+
+  setup do
+    @alice = User.create!(name: "Alice", email: "alice@example.com", status: "active", age: 30, company: "Acme")
+    @archived = User.create!(name: "Old", email: "old@example.com", status: "archived", company: "Acme")
+    @locked = User.create!(name: "Lou", email: "lou@example.com", status: "active", company: "Locked Inc")
+  end
+
+  def edit_path(user, table: "edit_users_table", **params)
+    "/infotable/tables/#{table}/rows/#{user.id}/edit#{"?#{params.to_query}" if params.any?}"
+  end
+
+  def row_path(user, table: "edit_users_table")
+    "/infotable/tables/#{table}/rows/#{user.id}"
+  end
+
+  def doc
+    Nokogiri::HTML5(response.body)
+  end
+
+  test "the inline editor of one cell is a PATCH form for that attribute, in the table's inline frame" do
+    get edit_path(@alice, column: "name")
+
+    assert_response :success
+    frame = doc.at_css("turbo-frame#edit_users_table_inline_editor")
+    form = frame.at_css("form")
+    assert_equal row_path(@alice), form["action"]
+    assert_equal "patch", form.at_css("input[name=_method]")["value"]
+    assert_equal "name", form.at_css("input[type=hidden][name=column]")["value"]
+
+    input = form.at_css("input[name='row[name]']")
+    assert_equal "Alice", input["value"]
+    assert_equal "name", input["aria-label"], "the column label"
+    assert input.key?("required")
+    assert_equal [ "row[name]" ], form.css("[name^='row[']").map { _1["name"] }
+  end
+
+  test "the modal form has every editable column, labelled, and nothing else" do
+    get edit_path(@alice)
+
+    assert_response :success
+    form = doc.at_css("turbo-frame#edit_users_table_row_editor form")
+    assert_equal %w[row[name] row[email] row[status] row[age]], form.css("[name^='row[']").map { _1["name"] }
+    form.css("[name^='row[']").each { |field| assert form.at_css("label[for='#{field['id']}']"), "#{field['name']} has no label" }
+    assert_equal "active", form.at_css("select[name='row[status]'] option[selected]")["value"]
+    assert_equal "number", form.at_css("input[name='row[age]']")["type"]
+    assert form.at_css("button[type=submit]")
+  end
+
+  test "a save updates the record and replaces the row of this table with the re-rendered row" do
+    patch row_path(@alice), params: { column: "name", row: { name: "Alicia" } }, headers: STREAM
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_equal "Alicia", @alice.reload.name
+
+    stream = doc.at_css("turbo-stream")
+    assert_equal "replace", stream["action"]
+    assert_equal %([id="edit_users_table_tbody"] > [id="user_#{@alice.id}"]), stream["targets"]
+    row = stream.at_css("template tr#user_#{@alice.id}")
+    assert_equal "updatedRow", row["data-infotable--editor-target"]
+    assert_equal @alice.id.to_s, row["data-record-id"]
+    assert_equal "Alicia", row.at_css("td[data-column-name=name]").text.strip
+    assert row.at_css("td[data-column-name=name][data-editable]")
+  end
+
+  test "the modal form saves every editable attribute at once" do
+    patch row_path(@alice), params: { row: { name: "Al", email: "al@example.com", status: "pending", age: "31" } }, headers: STREAM
+
+    assert_response :success
+    @alice.reload
+    assert_equal [ "Al", "al@example.com", "pending", 31 ], [ @alice.name, @alice.email, @alice.status, @alice.age ]
+  end
+
+  test "attributes that are not editable are dropped, and an inline save writes only its own column" do
+    patch row_path(@alice), params: { row: { name: "Alicia", company: "Evil Corp", salary: "1" } }, headers: STREAM
+    assert_response :success
+    @alice.reload
+    assert_equal [ "Alicia", "Acme", nil ], [ @alice.name, @alice.company, @alice.salary ]
+
+    patch row_path(@alice), params: { column: "name", row: { name: "Ali", email: "evil@example.com" } }, headers: STREAM
+    assert_response :success
+    assert_equal [ "Ali", "alice@example.com" ], [ @alice.reload.name, @alice.email ]
+  end
+
+  test "a row outside the table's query is not found, for the editor and for a save" do
+    get edit_path(@archived, column: "name")
+    assert_response :not_found
+
+    patch row_path(@archived), params: { row: { name: "Hacked" } }, headers: STREAM
+    assert_response :not_found
+    assert_equal "Old", @archived.reload.name
+
+    get "/infotable/tables/edit_users_table/rows/0/edit?column=name"
+    assert_response :not_found
+  end
+
+  test "authorize_edit refusing a row is a 403 and changes nothing" do
+    get edit_path(@locked)
+    assert_response :forbidden
+
+    patch row_path(@locked), params: { row: { name: "Hacked" } }, headers: STREAM
+    assert_response :forbidden
+    assert_equal "Lou", @locked.reload.name
+  end
+
+  test "the table's authorize runs first" do
+    get edit_path(@alice, table: "guarded_edit_table", column: "name")
+    assert_response :forbidden
+
+    patch row_path(@alice, table: "guarded_edit_table"), params: { column: "name", row: { name: "Hacked" } }, headers: STREAM
+    assert_response :forbidden
+    assert_equal "Alice", @alice.reload.name
+
+    get edit_path(@alice, table: "guarded_edit_table", column: "name", let_me_in: "1")
+    assert_response :success
+  end
+
+  test "columns that are not editable, and modes the table does not use, have no editor" do
+    get edit_path(@alice, column: "company")
+    assert_response :not_found
+
+    get edit_path(@alice, table: "modal_only_edit_table", column: "name")
+    assert_response :not_found
+
+    get edit_path(@alice, table: "guarded_edit_table", let_me_in: "1")
+    assert_response :not_found, "an inline-only table has no modal form"
+
+    get edit_path(@alice, table: "users_table")
+    assert_response :not_found, "a table without editable columns"
+  end
+
+  test "a failed validation answers 422 with the editor and the errors, and saves nothing" do
+    patch row_path(@alice), params: { column: "name", row: { name: "" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal "Alice", @alice.reload.name
+    frame = doc.at_css("turbo-frame#edit_users_table_inline_editor")
+    input = frame.at_css("input[name='row[name]']")
+    assert_equal "true", input["aria-invalid"]
+    assert_equal "Name can't be blank", frame.at_css("##{input['aria-describedby']}[role=alert]").text.strip
+
+    patch row_path(@alice), params: { row: { name: "", email: "" } }, headers: STREAM
+    assert_response :unprocessable_entity
+    frame = doc.at_css("turbo-frame#edit_users_table_row_editor")
+    assert_equal [ "Name can't be blank", "Email can't be blank" ], frame.css("p[role=alert]").map { _1.text.strip }
+  end
+
+  test "on_update decides how the row is saved" do
+    patch row_path(@alice, table: "custom_save_table"),
+          params: { column: "name", company_from_request: "From request", row: { name: "shout", company: "Evil Corp" } }, headers: STREAM
+
+    assert_response :success
+    assert_equal [ "SHOUT", "From request" ], [ @alice.reload.name, @alice.company ]
+    assert_equal "SHOUT", doc.at_css("turbo-stream template td[data-column-name=name]").text.strip
+  end
+
+  test "on_update returning false without errors is a failed save with a message" do
+    patch row_path(@alice, table: "custom_save_table"), params: { column: "name", row: { name: "nope" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal "Alice", @alice.reload.name
+    assert_equal I18n.t("infotable.editing.not_saved"), doc.at_css("[role=alert]").text.strip
+  end
+
+  test "a save that takes the row out of the table's query removes the row" do
+    patch row_path(@alice), params: { column: "status", row: { status: "archived" } }, headers: STREAM
+
+    assert_response :success
+    stream = doc.at_css("turbo-stream")
+    assert_equal "remove", stream["action"]
+    assert_equal %([id="edit_users_table_tbody"] > [id="user_#{@alice.id}"]), stream["targets"]
+  end
+
+  test "a save without row params is a bad request" do
+    patch row_path(@alice), params: { column: "name" }, headers: STREAM
+    assert_response :bad_request
+
+    patch row_path(@alice), params: { column: "name", row: "Alicia" }, headers: STREAM
+    assert_response :bad_request
+    assert_equal "Alice", @alice.reload.name
+  end
+
+  test "a query_sql table saves through its model and re-renders the row from the SQL" do
+    patch row_path(@alice, table: "sql_edit_table"), params: { column: "age", row: { age: "40" } }, headers: STREAM
+
+    assert_response :success
+    assert_equal 40, @alice.reload.age
+    assert_equal "80", doc.at_css("turbo-stream template td[data-column-name=double_age]").text.strip
+  end
+
+  test "the forms carry the CSRF token and a save without it is rejected" do
+    ActionController::Base.allow_forgery_protection = true
+
+    get edit_path(@alice, column: "name")
+    assert doc.at_css("form input[name=authenticity_token]")["value"].present?
+
+    patch row_path(@alice), params: { column: "name", row: { name: "Forged" } }, headers: STREAM
+    assert_response :unprocessable_entity
+    assert_equal "Alice", @alice.reload.name
+  ensure
+    ActionController::Base.allow_forgery_protection = false
+  end
+
+  test "editable cells and the edit button render on the rows authorize_edit allows" do
+    get "/infotable/tables/edit_users_table"
+    assert_response :success
+
+    alice = doc.at_css("tr#user_#{@alice.id}")
+    assert_equal @alice.id.to_s, alice["data-record-id"]
+    editable = alice.css("td[data-editable]")
+    assert_equal %w[name email status age], editable.map { _1["data-column-name"] }
+    editable.each do |cell|
+      assert_equal "0", cell["tabindex"]
+      assert_equal "edit_users_table_edit_hint", cell["aria-describedby"]
+    end
+    assert alice.at_css("button[data-infotable-edit-row][aria-label]")
+    assert doc.at_css("thead th:not([data-column-name]) .sr-only"), "the edit column has a header"
+
+    locked = doc.at_css("tr#user_#{@locked.id}")
+    assert_empty locked.css("td[data-editable]")
+    assert_nil locked.at_css("button[data-infotable-edit-row]")
+    assert_equal alice.css("td").size, locked.css("td").size, "rows keep the same cells"
+    assert_nil doc.at_css("tr#user_#{@archived.id}")
+  end
+
+  test "tables without editable columns render no editing markup" do
+    get "/infotable/tables/users_table"
+
+    assert_select "td[data-editable]", 0
+    assert_select "tr[data-record-id]", 0
+    assert_select "button[data-infotable-edit-row]", 0
+  end
+end

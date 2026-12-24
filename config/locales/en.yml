@@ -114,6 +114,17 @@ en:
       select_all_matching: "Select all %{count} matching"
       truncated: "Only the first %{max} rows are selected"
 
+    editing:
+      hint: "Press Enter or F2 to edit, Escape to cancel"
+      column: "Edit"
+      edit_row: "Edit row"
+      title: "Edit row"
+      save: "Save"
+      cancel: "Cancel"
+      forbidden: "You cannot edit this row."
+      failed: "This row cannot be edited right now."
+      not_saved: "The changes could not be saved."
+
     search:
       placeholder: "Search..."
       label: "Search table"

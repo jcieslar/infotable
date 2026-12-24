@@ -79,3 +79,46 @@ class SqlSourceTable < Infotable::Base
   column :name, sortable: true, filterable: true, searchable: true
   column :double_age, type: :integer, sortable: true, filterable: true, sql: "users.double_age"
 end
+
+# Editing: archived users are outside the query (404), users of "Locked Inc" fail authorize_edit (403)
+class EditUsersTable < Infotable::Base
+  query { User.where.not(status: "archived") }
+  edit_mode :both
+  authorize_edit { |_controller, user| user.company != "Locked Inc" }
+  column :name, sortable: true, editable: { required: true }
+  column :email, editable: true
+  column :status, editable: { options: %w[active inactive pending archived] }
+  column :age, type: :integer, editable: true
+  column :company
+end
+
+class GuardedEditTable < Infotable::Base
+  query { User.all }
+  authorize { |controller| controller.params[:let_me_in] == "1" }
+  column :name, editable: true
+end
+
+class ModalOnlyEditTable < Infotable::Base
+  query { User.all }
+  edit_mode :modal
+  column :name, editable: true
+end
+
+# on_update gets the permitted attributes and the controller; false without errors still fails the save
+class CustomSaveTable < Infotable::Base
+  query { User.all }
+  on_update do |user, attributes, controller|
+    next false if attributes["name"] == "nope"
+
+    user.update(name: attributes["name"].upcase, company: controller.params[:company_from_request])
+  end
+  column :name, editable: true
+  column :company
+end
+
+class SqlEditTable < Infotable::Base
+  query_sql "SELECT u.*, u.age * 2 AS double_age FROM users u", model: User
+  column :name
+  column :age, type: :integer, editable: true
+  column :double_age, type: :integer
+end

@@ -23,6 +23,11 @@
                          class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
                 </th>
               <% end %>
+              <% if @table_class.modal_editing? %>
+                <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
+                  <span class="sr-only"><%= t('infotable.editing.column') %></span>
+                </th>
+              <% end %>
               <% @table_class.columns.each do |column| %>
                 <th scope="col"
                     data-column-name="<%= column[:name] %>"

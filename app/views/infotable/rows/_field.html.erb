@@ -1,0 +1,24 @@
+<%# One editor input. Locals: f (form builder), editor (Infotable::Editor), css, label (aria-label, inline only), error_id %>
+<%
+  attribute = editor.attribute
+  html = editor.input.merge(
+    class: [ (editor.as == :checkbox ? "h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" : css), editor.input[:class] ].compact.join(" "),
+    aria: { label: local_assigns[:label], invalid: (local_assigns[:error_id] ? "true" : nil), describedby: local_assigns[:error_id] }.compact
+  )
+%>
+<% case editor.as %>
+<% when :textarea %>
+  <%= f.text_area attribute, { rows: 3 }.merge(html) %>
+<% when :number %>
+  <%= f.number_field attribute, { step: "any" }.merge(html) %>
+<% when :select %>
+  <%= f.select attribute, infotable_editor_options(editor), { include_blank: f.object.public_send(attribute).nil? }, html %>
+<% when :checkbox %>
+  <%= f.check_box attribute, html %>
+<% when :date %>
+  <%= f.date_field attribute, html %>
+<% when :datetime %>
+  <%= f.datetime_local_field attribute, html %>
+<% else %>
+  <%= f.text_field attribute, html %>
+<% end %>

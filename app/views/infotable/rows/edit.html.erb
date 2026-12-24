@@ -1,0 +1,49 @@
+<%# The editor of one cell (@column, inline) or of every editable column (modal), with record.errors after a failed save %>
+<% table_name = params[:table_name] %>
+<% theme = infotable_theme(@table_class) %>
+<% frame_id = infotable_editor_frame_id(table_name, inline: @column) %>
+<turbo-frame id="<%= frame_id %>" class="block">
+  <% if @column %>
+    <%= form_with model: @record, scope: :row, url: infotable_row_path(table_name, @record), method: :patch, namespace: frame_id, class: "relative" do |f| %>
+      <%= hidden_field_tag :column, @column[:name], id: nil %>
+      <% messages = @record.errors.full_messages %>
+      <%= render "infotable/rows/field", f: f, editor: @column[:editor], label: @column[:label],
+                 css: "block w-full min-w-0 #{theme[:cell_editor]}", error_id: ("#{frame_id}_error" if messages.any?) %>
+      <% if messages.any? %>
+        <p id="<%= frame_id %>_error" role="alert" class="absolute left-0 top-full z-40 mt-1 w-max max-w-xs whitespace-normal <%= theme[:editor_error] %>"><%= messages.to_sentence %></p>
+      <% end %>
+    <% end %>
+  <% else %>
+    <% attributes = @columns.map { |column| column[:editor].attribute } %>
+    <% other_errors = @record.errors.reject { |error| attributes.include?(error.attribute) }.map(&:full_message) %>
+    <%= form_with model: @record, scope: :row, url: infotable_row_path(table_name, @record), method: :patch, namespace: frame_id, class: "space-y-4" do |f| %>
+      <h2 id="<%= frame_id %>_title" class="<%= theme[:dialog_title] %>"><%= t("infotable.editing.title") %></h2>
+      <% if other_errors.any? %>
+        <p role="alert" class="<%= theme[:editor_error] %>"><%= other_errors.to_sentence %></p>
+      <% end %>
+      <% @columns.each do |column| %>
+        <% editor = column[:editor] %>
+        <% messages = @record.errors.full_messages_for(editor.attribute) %>
+        <% error_id = "#{frame_id}_#{editor.attribute}_error" if messages.any? %>
+        <div>
+          <% if editor.as == :checkbox %>
+            <label class="inline-flex items-center gap-2 <%= theme[:form_label] %>">
+              <%= render "infotable/rows/field", f: f, editor: editor, css: nil, error_id: error_id %>
+              <%= column[:label] %>
+            </label>
+          <% else %>
+            <%= f.label editor.attribute, column[:label], class: "block #{theme[:form_label]}" %>
+            <%= render "infotable/rows/field", f: f, editor: editor, css: "block w-full #{theme[:form_input]}", error_id: error_id %>
+          <% end %>
+          <% if error_id %>
+            <p id="<%= error_id %>" role="alert" class="mt-1 <%= theme[:editor_error] %>"><%= messages.to_sentence %></p>
+          <% end %>
+        </div>
+      <% end %>
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" data-action="infotable--editor#closeModal" class="<%= theme[:button] %>"><%= t("infotable.editing.cancel") %></button>
+        <button type="submit" class="<%= theme[:button_primary] %>"><%= t("infotable.editing.save") %></button>
+      </div>
+    <% end %>
+  <% end %>
+</turbo-frame>

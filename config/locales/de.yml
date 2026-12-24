@@ -114,6 +114,17 @@ de:
       select_all_matching: "Alle %{count} Treffer auswählen"
       truncated: "Nur die ersten %{max} Zeilen sind ausgewählt"
 
+    editing:
+      hint: "Enter oder F2 zum Bearbeiten, Escape zum Abbrechen"
+      column: "Bearbeiten"
+      edit_row: "Zeile bearbeiten"
+      title: "Zeile bearbeiten"
+      save: "Speichern"
+      cancel: "Abbrechen"
+      forbidden: "Sie dürfen diese Zeile nicht bearbeiten."
+      failed: "Diese Zeile kann gerade nicht bearbeitet werden."
+      not_saved: "Die Änderungen konnten nicht gespeichert werden."
+
     search:
       placeholder: "Suchen..."
       label: "Tabelle durchsuchen"
