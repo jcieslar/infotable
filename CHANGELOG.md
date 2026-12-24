@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 ### Added
 - Themes: `config.theme = :compact` for every table or `theme :comfortable` per table. Three ship with the gem: `:default` (the look so far, unchanged), `:compact` (dense data grid: `text-xs`, tight cells, hairline rules, small uppercase header, slim toolbar and pagination) and `:comfortable` (`text-base` with a taller line height, roomy cells, zebra rows, a white header with dark labels). A theme is one Tailwind class string per slot (`Infotable::Themes::SLOTS`: `container`, `th`, `row`, `td`, `cell_padding`, `pagination`...). Replace slots per table (`theme :compact, td: "text-gray-900"`, or a name-less `theme td: ...` on the inherited theme) or register your own (`config.register_theme :brand, base: :comfortable, th: "..."`, also `Infotable::Themes.register`). Subclasses inherit the theme. Unknown themes and slots raise `ArgumentError` when the table is defined. See "Themes & styling" in the README.
