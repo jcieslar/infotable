@@ -145,6 +145,7 @@ The installer detects Tailwind v4 and adds `@source` directives to your Tailwind
 /* InfoTable gem - Added by InfoTable installer */
 @source "../../infotable";
 @source "/path/to/gem/app/views/infotable";
+@source "/path/to/gem/app/helpers/infotable";
 @source "/path/to/gem/app/assets/javascripts/infotable";
 @source "/path/to/gem/lib/infotable/formatters";
 @source "/path/to/gem/lib/infotable/themes.rb";
@@ -326,6 +327,8 @@ or
   ```css
   @source "../../infotable";
   @source "/path/to/gem/app/views/infotable";
+  @source "/path/to/gem/app/helpers/infotable";
+@source "/path/to/gem/app/helpers/infotable";
   @source "/path/to/gem/app/assets/javascripts/infotable";
   @source "/path/to/gem/lib/infotable/formatters";
   @source "/path/to/gem/lib/infotable/themes.rb";

@@ -61,6 +61,7 @@ module Infotable
   def self.tailwind_content_paths
     [
       root.join("app/views/infotable/**/*.{erb,html,rb}").to_s,
+      root.join("app/helpers/infotable/**/*.rb").to_s,
       root.join("lib/infotable/formatters/**/*.rb").to_s,
       root.join("lib/infotable/themes.rb").to_s,
       root.join("app/assets/javascripts/infotable/**/*.js").to_s

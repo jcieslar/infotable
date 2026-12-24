@@ -14,6 +14,7 @@
 - The table's classes moved from the views into `lib/infotable/themes.rb`, a new Tailwind source: the engine's `engine.css` (used through `@import "../builds/tailwind/infotable";`) and the installer's Tailwind v3 template scan it, and `Infotable.tailwind_content_paths` lists it. **Upgrading:** if your Tailwind setup lists the gem's paths itself (`@source` lines or a v3 `content` array), add `lib/infotable/themes.rb`, or the table loses its spacing and colors.
 
 ### Fixed
+- Classes written in the gem's helpers (batch action button colours, the drawer's rounded corners next to the rail) reach the host's CSS: `engine.css`, `Infotable.tailwind_content_paths` and the installer's Tailwind v3 template now scan `app/helpers/infotable`. Before, only the dummy app (which lists the folder itself) had them.
 - Content after `<%= infotable %>` stays inside its container: the table partial closed one `<div>` more than it opened, so the browser ended the host page's wrapper early (following tables or text lost their margins).
 
 ## 1.7.1
