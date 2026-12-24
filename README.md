@@ -1135,7 +1135,7 @@ end
 | `editable:` key | Default | |
 |-----|---------|---|
 | `as` | From the column type: `:text` columns get a textarea, `:boolean` a checkbox, `:date`/`:datetime` date pickers, numbers (`:integer`, `:decimal`, `:currency`, `:percent`...) a number field, columns with `filter_options` a select, the rest a text field | `:text`, `:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime` |
-| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view |
+| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view. A save with any other value is refused |
 | `attribute` | The column name | The record attribute written. Needed for `virtual`, `value:` and action columns |
 | `required` | `false` | The browser asks for a value before saving |
 | `input` | `{}` | Extra HTML attributes of the field (`maxlength`, `min`, `step`, `placeholder`...) |
@@ -1158,6 +1158,9 @@ document.addEventListener("infotable:row-updated", (event) => console.log(event.
 2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping), so a row the user cannot see in the table is a 404.
 3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
 4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
+5. A select takes only one of its `options` (a Proc is run again for the save, in the same view context as for the form), and blank only where the select offers a blank option (the attribute is empty and the select is not `required`). Any other value is a 422 with an error on the attribute ("is not included in the list") and nothing is saved.
+
+These checks guard the form, not your data: keep the model's own validations (`inclusion`, `numericality`, `presence`...), because other code paths write the same records.
 
 The forms carry Rails' CSRF token, so the host app's forgery protection applies. Without `authorize_edit` every user who passes `authorize` can edit every row they can see.
 

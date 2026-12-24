@@ -59,6 +59,23 @@ module Infotable
       infotable_format_value(value, nil, column, table_class)
     end
 
+    # Choices of a select editor: an Array, or a Proc run in the view (like filter_options). The rows
+    # controller checks a save against the same choices, through its view context.
+    def infotable_editor_options(editor)
+      editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
+    end
+
+    # The values a select editor can send: each option, or the value of a [label, value] pair
+    def infotable_editor_option_values(editor)
+      infotable_editor_options(editor).map { |option| (option.is_a?(Array) ? option.grep_v(Hash).last : option).to_s }
+    end
+
+    # A select editor offers a blank option while its attribute is empty, and a required one always
+    # (Rails and the HTML spec want the blank placeholder; the browser does not let it be sent)
+    def infotable_editor_blank?(editor, record)
+      editor.input[:required] || record.public_send(editor.attribute).nil? ? true : false
+    end
+
     private
 
     def infotable_format_value(value, record, column, table_class)
@@ -227,11 +244,6 @@ module Infotable
           infotable__editor_footer_url_value: (Infotable::Engine.routes.url_helpers.table_footer_path(table_name: table_name) if table_class.aggregate_columns.any?)
         }.compact
       }
-    end
-
-    # Choices of a select editor: an Array, or a Proc run in the view (like filter_options)
-    def infotable_editor_options(editor)
-      editor.options.respond_to?(:call) ? instance_exec(&editor.options).to_a : editor.options.to_a
     end
 
     INITIAL_STATE_KEYS = %w[search sort sort_column sort_direction page per_page filters scope].freeze

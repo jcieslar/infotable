@@ -12,7 +12,7 @@
 <% when :number %>
   <%= f.number_field attribute, { step: "any" }.merge(html) %>
 <% when :select %>
-  <%= f.select attribute, infotable_editor_options(editor), { include_blank: f.object.public_send(attribute).nil? }, html %>
+  <%= f.select attribute, infotable_editor_options(editor), { include_blank: infotable_editor_blank?(editor, f.object) }, html %>
 <% when :checkbox %>
   <%= f.check_box attribute, html %>
 <% when :date %>

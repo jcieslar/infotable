@@ -149,6 +149,57 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_equal [ "Name can't be blank", "Email can't be blank" ], frame.css("p[role=alert]").map { _1.text.strip }
   end
 
+  test "a select takes only one of its options, inline and in the modal form" do
+    patch row_path(@alice), params: { column: "status", row: { status: "superadmin" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    assert_equal "active", @alice.reload.status
+    frame = doc.at_css("turbo-frame#edit_users_table_inline_editor")
+    assert_equal "Status is not included in the list", frame.at_css("[role=alert]").text.strip
+
+    patch row_path(@alice), params: { row: { name: "Al", status: "superadmin", age: "31" } }, headers: STREAM
+
+    assert_response :unprocessable_entity
+    @alice.reload
+    assert_equal [ "Alice", "active", 30 ], [ @alice.name, @alice.status, @alice.age ], "nothing is saved"
+    form = doc.at_css("turbo-frame#edit_users_table_row_editor form")
+    assert_equal [ "Status is not included in the list" ], form.css("p[role=alert]").map { _1.text.strip }
+    assert_equal "Al", form.at_css("input[name='row[name]']")["value"], "the other fields keep what was typed"
+    assert_equal "active", form.at_css("select[name='row[status]'] option[selected]")["value"]
+  end
+
+  test "Proc options are the ones the form shows, and blank is taken only where the select offers it" do
+    path = ->(user) { row_path(user, table: "proc_select_edit_table") }
+
+    patch path.(@alice), params: { column: "company", row: { company: "Globex" } }, headers: STREAM
+    assert_response :unprocessable_entity
+
+    patch path.(@alice), params: { column: "company", extra_company: "Globex", row: { company: "Globex" } }, headers: STREAM
+    assert_response :success
+    assert_equal "Globex", @alice.reload.company
+
+    patch path.(@alice), params: { column: "company", row: { company: "Acme" } }, headers: STREAM
+    assert_response :success, "the value of a [label, value] pair"
+    assert_equal "Acme", @alice.reload.company
+
+    patch path.(@alice), params: { column: "company", row: { company: "" } }, headers: STREAM
+    assert_response :unprocessable_entity, "a select with a value offers no blank"
+
+    nobody = User.create!(name: "Nobody", email: "nobody@example.com")
+    get edit_path(nobody, table: "proc_select_edit_table", column: "company")
+    assert doc.at_css("select[name='row[company]'] option[value='']"), "an empty attribute offers a blank"
+    patch path.(nobody), params: { column: "company", row: { company: "" } }, headers: STREAM
+    assert_response :success
+
+    patch path.(nobody), params: { column: "status", row: { status: "" } }, headers: STREAM
+    assert_response :unprocessable_entity, "a required select takes no blank"
+
+    get edit_path(@alice, table: "proc_select_edit_table", column: "status")
+    assert_response :success
+    select = doc.at_css("select[name='row[status]'][required]")
+    assert_equal [ "", "active", "inactive" ], select.css("option").map { _1["value"] }, "a required select keeps its blank placeholder"
+  end
+
   test "on_update decides how the row is saved" do
     patch row_path(@alice, table: "custom_save_table"),
           params: { column: "name", company_from_request: "From request", row: { name: "shout", company: "Evil Corp" } }, headers: STREAM

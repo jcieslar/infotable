@@ -17,7 +17,8 @@ module Infotable
     end
 
     def update
-      if @table_class.update_record(@record, row_params, self)
+      attributes = row_params
+      if options_valid?(attributes) && @table_class.update_record(@record, attributes, self)
         render turbo_stream: row_stream
       else
         @record.errors.add(:base, t("infotable.editing.not_saved")) if @record.errors.empty?
@@ -59,6 +60,26 @@ module Infotable
     def row_params
       attributes = (@column ? [ @column ] : @columns).map { |column| column[:editor].attribute }
       params.expect(row: attributes).to_h
+    end
+
+    # A select takes only one of the options its form shows, and blank only where the form offers a
+    # blank and does not require a value. Anything else is an error on the attribute and nothing is
+    # saved; the form comes back with the other fields as they were sent.
+    def options_valid?(attributes)
+      (@column ? [ @column ] : @columns).each do |column|
+        editor = column[:editor]
+        next unless editor.as == :select && attributes.key?(editor.attribute)
+
+        value = attributes[editor.attribute].to_s
+        next if helpers.infotable_editor_option_values(editor).include?(value)
+        next if value.empty? && !editor.input[:required] && helpers.infotable_editor_blank?(editor, @record)
+
+        @record.errors.add(editor.attribute, :inclusion, value: value)
+      end
+      return true if @record.errors.empty?
+
+      @record.assign_attributes(attributes.except(*@record.errors.attribute_names))
+      false
     end
 
     # The row re-read through the table's query (computed columns change too), or removed when

@@ -92,6 +92,14 @@ class EditUsersTable < Infotable::Base
   column :company
 end
 
+# Select options from a Proc run in the view context (params here), for the form and for the check of a save
+class ProcSelectEditTable < Infotable::Base
+  query { User.all }
+  edit_mode :both
+  column :company, editable: { options: -> { [ [ "Acme Corp", "Acme" ], params[:extra_company] ].compact } }
+  column :status, editable: { options: %w[active inactive], required: true }
+end
+
 class GuardedEditTable < Infotable::Base
   query { User.all }
   authorize { |controller| controller.params[:let_me_in] == "1" }
