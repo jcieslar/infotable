@@ -8,7 +8,7 @@
 #   ruby script/benchmark.rb --browser --rows 5000           # infinite scroll in headless Chrome
 #   BUNDLE_GEMFILE=<Gemfile that eval_gemfile's ours and adds stackprof> \
 #     ruby script/benchmark.rb --rows 100000 --profile export_users
-#   ruby script/benchmark.rb --compare before.json after.json
+#   ruby script/benchmark.rb --compare before.json,after.json
 #
 # Each --rows value gets its own database (PostgreSQL infotable_bench_<rows>, SQLite
 # <INFOTABLE_BENCH_DIR or test/dummy/storage>/bench_<rows>.sqlite3), seeded once and reused.
@@ -21,16 +21,17 @@ require "json"
 
 options = { db: "postgresql", rows: 100_000, runs: 5, only: nil, json: nil, explain: nil, browser: false, per_page: 200 }
 OptionParser.new do |o|
-  o.on("--db NAME", %w[postgresql sqlite3]) { options[:db] = _1 }
-  o.on("--rows N", Integer) { options[:rows] = _1 }
-  o.on("--runs N", Integer) { options[:runs] = _1 }
-  o.on("--only LIST") { options[:only] = _1.split(",").map(&:to_sym) }
-  o.on("--json PATH") { options[:json] = _1 }
-  o.on("--explain CASE") { options[:explain] = _1.to_sym }
-  o.on("--profile CASE") { options[:profile] = _1.to_sym }
-  o.on("--browser") { options[:browser] = true }
-  o.on("--per-page N", Integer) { options[:per_page] = _1 }
-  o.on("--compare BEFORE,AFTER", Array) { options[:compare] = _1 }
+  o.banner = "Usage: ruby script/benchmark.rb [options]"
+  o.on("--db NAME", %w[postgresql sqlite3], "postgresql (default) or sqlite3") { options[:db] = _1 }
+  o.on("--rows N", Integer, "Users and posts to seed (default 100000)") { options[:rows] = _1 }
+  o.on("--runs N", Integer, "Timed runs per case (default 5)") { options[:runs] = _1 }
+  o.on("--only LIST", "Comma separated cases to run (default all)") { options[:only] = _1.split(",").map(&:to_sym) }
+  o.on("--json PATH", "Also write the results as JSON") { options[:json] = _1 }
+  o.on("--explain CASE", "Print the query plan of every query of a case") { options[:explain] = _1.to_sym }
+  o.on("--profile CASE", "StackProf wall profile of a case (stackprof Gemfile: see the script header)") { options[:profile] = _1.to_sym }
+  o.on("--browser", "Infinite scroll and column changes in headless Chrome") { options[:browser] = true }
+  o.on("--per-page N", Integer, "Rows per appended page with --browser (default 200)") { options[:per_page] = _1 }
+  o.on("--compare BEFORE,AFTER", Array, "Median change between two --json files") { options[:compare] = _1 }
 end.parse!(ARGV)
 
 if options[:compare]
