@@ -5,6 +5,9 @@
 ### Fixed
 - Rows loaded by infinite scroll (every page after the first) get the user's column layout: hidden columns (including `visible: false` ones) stay hidden, moved columns stay moved, resized widths and pinned (sticky) columns apply. They were rendered in the server's layout, so their cells did not line up with the header. Any row inserted into a loaded table, for example by a Turbo Stream, gets the layout too.
 
+### Performance
+- CSV export reads the rows from one run of the query (a cursor on PostgreSQL, one stepped statement on SQLite) instead of `LIMIT 1000 OFFSET n` batches, which re-sorted and skipped every earlier row for each batch. 100k rows: 44 s to 2 s on SQLite, 6.2 s to 3.3 s on PostgreSQL; 1M rows on PostgreSQL took 4.8 minutes before. The export also sees one consistent snapshot, so rows changed during a long export are no longer skipped or repeated at batch boundaries. Other adapters, and queries that use `eager_load`, keep the OFFSET batches.
+
 ## 1.7.1
 
 ### Fixed
