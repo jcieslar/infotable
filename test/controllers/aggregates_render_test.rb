@@ -65,7 +65,6 @@ class AggregatesRenderTest < ActionDispatch::IntegrationTest
     assert_equal "totals_table_tfoot", stream["target"]
     texts = footer_texts(stream.at_css("template").inner_html)
     assert_equal "Sum $7,000.00", texts["salary"]
-    assert_includes stream.at_css("template").inner_html, %(data-infotable--editor-target="updatedFooter")
   end
 
   test "the footer endpoint is 404 without aggregates and keeps the table's authorize" do

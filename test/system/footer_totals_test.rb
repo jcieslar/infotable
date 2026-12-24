@@ -56,5 +56,15 @@ class FooterTotalsTest < ApplicationSystemTestCase
     assert_equal %w[age salary], footer.first(2).map(&:first)
     assert_equal [ "email", false ], footer.find { _1.first == "email" }
     assert_equal "sticky", find("##{USERS}_tfoot td[data-column-name=age]").evaluate_script("getComputedStyle(this).position")
+
+    # The footer a save reloads is laid out the same way
+    find("tr#user_#{@bob.id} td[data-column-name=salary]").double_click
+    find("##{USERS}_inline_editor input[name='row[salary]']").send_keys([ :command, "a" ], "3500", :enter)
+    assert_selector "##{USERS}_tfoot td[data-column-name=salary] [data-aggregate]", text: "$5,000.00"
+    reloaded = all("##{USERS}_tfoot td[data-column-name]", visible: :all).map { [ _1["data-column-name"], _1.visible? ] }
+    assert_equal footer, reloaded
+    assert_equal "sticky", find("##{USERS}_tfoot td[data-column-name=age]").evaluate_script("getComputedStyle(this).position")
+  ensure
+    page.execute_script("localStorage.clear()")
   end
 end

@@ -9,10 +9,10 @@ import { Controller } from "@hotwired/stimulus"
 //
 // A save answers with a Turbo Stream that replaces the row. The new row is an `updatedRow` target:
 // it gets the user's column order, visibility, widths and pins, and fires `infotable:row-updated`.
-// With `aggregate:` columns the footer totals are reloaded too (an `updatedFooter` target).
+// With `aggregate:` columns the footer totals are reloaded too (the table lays the new footer out).
 export default class extends Controller {
   static values = { editUrl: String, inlineFrame: String, forbiddenText: String, errorText: String, errorClass: String, footerUrl: String }
-  static targets = ["dialog", "modalFrame", "updatedRow", "updatedFooter"]
+  static targets = ["dialog", "modalFrame", "updatedRow"]
 
   // The cell being edited: { cell, row, column, html, frame, initial, saving }
   editing = null
@@ -104,7 +104,7 @@ export default class extends Controller {
   updatedRowTargetConnected(row) {
     row.removeAttribute("data-infotable--editor-target")
     const table = this.application.getControllerForElementAndIdentifier(this.element, "infotable--table")
-    table?.applyOrderAndVisibility()
+    table?.layOutAddedRows() // the table lays out inserted rows; done now, before the focus and the event
 
     const pending = this.pending
     if (pending?.row === row.id) {
@@ -141,11 +141,6 @@ export default class extends Controller {
     } catch (error) {
       if (error.name !== "AbortError") console.warn("Could not reload the table footer", error)
     }
-  }
-
-  updatedFooterTargetConnected(footer) {
-    footer.removeAttribute("data-infotable--editor-target")
-    this.application.getControllerForElementAndIdentifier(this.element, "infotable--table")?.applyOrderAndVisibility()
   }
 
   open(cell) {

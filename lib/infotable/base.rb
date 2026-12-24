@@ -692,7 +692,11 @@ module Infotable
       def cell_value(record, column)
         return column[:value].call(record) if column[:value]
 
-        record.try(column[:name]) || record[column[:name]]
+        name = column[:name]
+        # A defined reader is called directly: `try` asks Active Record's respond_to? first, which
+        # costs as much as the read itself (an unselected column raises either way)
+        value = record.class.public_method_defined?(name) ? record.public_send(name) : record.try(name)
+        value || record[name]
       end
 
       # Associations to preload for the table's columns (deduplicated)
