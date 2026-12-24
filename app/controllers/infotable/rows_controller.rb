@@ -49,21 +49,12 @@ module Infotable
       head :forbidden unless @table_class.edit_authorized?(self, @record)
     end
 
-    # The table's query with its preloads: the same rows, scoped the same way, as the table shows.
-    # find_by would replace the query's LIMIT and apply its OFFSET to the one row, so a query with
-    # either is read as a sub-select aliased as the model's table (like query_sql).
+    # The table's query with its preloads: the same rows, scoped the same way, as the table shows
+    # (a LIMIT or OFFSET of the query bounds them, see Base.rows_of)
     def find_row(id)
       query = @table_class.base_query(self)
-      query = rows_of(query) if query.limit_value || query.offset_value
       query = query.preload(*@table_class.preloads) if @table_class.preloads.any?
       query.find_by(query.model.primary_key => id)
-    end
-
-    def rows_of(query)
-      model = query.model
-      preloads = query.preload_values + query.includes_values
-      rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
-      preloads.any? ? rows.preload(*preloads) : rows
     end
 
     # The editable attributes (only the edited cell's one for an inline edit); anything else is dropped

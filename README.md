@@ -252,6 +252,14 @@ The block receives the controller, so you can scope by the current user:
 query { |controller| controller.current_user.projects }
 ```
 
+A `limit` or `offset` in the query picks the table's rows:
+
+```ruby
+query { Order.order(created_at: :desc).limit(100) } # the 100 newest orders, 25 per page
+```
+
+The relation is then read as a sub-select aliased as the model's table, like `query_sql`, so pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching" and the CSV export stay inside those 100 rows (a scope with a `limit` of its own works the same way). Column SQL can only refer to the sub-select's columns: `sql: "orders.total"` or a select alias such as `sql: "orders.items_count"`, not a joined table or an aggregate (`virtual_sql:`).
+
 #### `query_sql`
 Define data source using raw SQL. A `model:` is required; it supplies the column types and the table alias. The SQL is wrapped in a sub-select, so filters, search, sorting, pagination and export all work:
 
