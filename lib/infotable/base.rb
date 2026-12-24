@@ -689,18 +689,45 @@ module Infotable
         end
       end
 
-      # A relation whose LIMIT or OFFSET picks its rows (`order(age: :desc).limit(10)`) as a sub-select
-      # aliased as the model's table, like query_sql: paging, counts, filters, search, sorting and
-      # totals then work inside those rows instead of replacing the LIMIT. The sub-select keeps its
-      # ORDER BY; preloads carry over (eager_load ones as preloads). Any other relation is returned as it is.
+      # A relation whose LIMIT or OFFSET picks its rows (`order(age: :desc).limit(10)`) as the same
+      # relation without them, kept to the primary keys the LIMIT picks (a sub-select with the
+      # query's ORDER BY): paging, counts, filters, search, sorting and totals then work inside those
+      # rows instead of replacing the LIMIT, and its joins, grouping, ORDER BY and preloads stay.
+      # Without a primary key to pick rows by (none, or a GROUP BY without it) the relation becomes a
+      # sub-select aliased as the model's table, like query_sql. Any other relation is returned as it is.
       def rows_of(query)
         return query unless query.limit_value || query.offset_value
 
+        model = query.model
+        return rows_as_sub_select(query) unless rows_are_records?(query)
+
+        table = model.arel_table
+        picked = query.select_values.empty? ? query.select(table[Arel.star]) : query
+        picked = picked.select(table[model.primary_key].as("infotable_row_id"))
+        ids = model.unscoped.from(picked, "infotable_rows").select(Arel.sql("infotable_rows.infotable_row_id"))
+        query.unscope(:limit, :offset).where(model.primary_key => ids)
+      end
+
+      # Each row of the query is one record: the model has a single-column primary key and the
+      # query is not grouped, or groups by that key
+      def rows_are_records?(query)
+        model = query.model
+        key = model.primary_key
+        return false unless key.is_a?(String)
+        return true if query.group_values.empty?
+
+        groups = query.arel.ast.cores.first.groups.map { model.connection.visitor.compile(_1) }
+        groups.join(",").delete(%("`)).split(",").map { _1.strip.downcase }.intersect?([ key, "#{model.table_name}.#{key}" ])
+      end
+      private :rows_are_records?
+
+      def rows_as_sub_select(query)
         model = query.model
         preloads = query.preload_values + query.includes_values + query.eager_load_values
         rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
         preloads.any? ? rows.preload(*preloads) : rows
       end
+      private :rows_as_sub_select
 
       # Raw cell value of a record for a column (value: proc, attribute or association)
       def cell_value(record, column)

@@ -258,7 +258,7 @@ A `limit` or `offset` in the query picks the table's rows:
 query { Order.order(created_at: :desc).limit(100) } # the 100 newest orders, 25 per page
 ```
 
-The relation is then read as a sub-select aliased as the model's table, like `query_sql`, so pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching" and the CSV export stay inside those 100 rows (a scope with a `limit` of its own works the same way). Column SQL can only refer to the sub-select's columns: `sql: "orders.total"` or a select alias such as `sql: "orders.items_count"`, not a joined table or an aggregate (`virtual_sql:`).
+Pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching", the CSV export and editing then stay inside those 100 rows (a scope with a `limit` of its own works the same way). The `limit` picks the rows by primary key (`WHERE orders.id IN (...)` of a sub-select that keeps the query's `ORDER BY`), and everything else of the query stays: column SQL can name a joined table (`sql: "customers.name"`) or an aggregate of a grouped query (`virtual_sql: "COUNT(items.id)"`), and preloads apply. A grouped query whose `GROUP BY` leaves out the primary key (one row per category, say) is read as a sub-select aliased as the model's table instead, like `query_sql`; its column SQL names the sub-select's columns (`sql: "posts.category"`, a select alias).
 
 #### `query_sql`
 Define data source using raw SQL. A `model:` is required; it supplies the column types and the table alias. The SQL is wrapped in a sub-select, so filters, search, sorting, pagination and export all work:
@@ -380,7 +380,7 @@ per_page_options [10, 25, 50, 100]
 default_sort :created_at, :desc  # column, direction (:asc or :desc)
 ```
 
-Click a header to sort; **Shift+click** adds up to three sort columns (`?sort=name:asc,age:desc`). The primary key is always appended as a tiebreaker, so pages never repeat or skip rows.
+Click a header to sort; **Shift+click** adds up to three sort columns (`?sort=name:asc,age:desc`). The table's sort (or `default_sort`) comes before the query's own `order`, which then breaks ties. The primary key is always appended as a tiebreaker, so pages never repeat or skip rows.
 
 #### Search
 

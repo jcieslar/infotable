@@ -159,7 +159,7 @@ module Infotable
         if @table_class.countless?
           pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
         else
-          pagy(:offset, @query, limit: @per_page, page: page, raise_range_error: true)
+          pagy(:offset, @query, count: count_rows(@query), limit: @per_page, page: page, raise_range_error: true)
         end
       [ pagy, records.to_a ]
     end
@@ -181,14 +181,14 @@ module Infotable
       @table_class.preloads.any? ? query.preload(*@table_class.preloads) : query
     end
 
+    # The table's sort comes first; the query's own ORDER BY (it may have picked the rows of a
+    # LIMIT, see Base.rows_of) then breaks ties
     def apply_sorting(query)
       sorts = @sorts.presence || default_sorts
       return query if sorts.empty?
 
-      query = sorts.reduce(query) do |relation, (column, direction)|
-        relation.order(Arel.sql("#{get_sort_expression(column, relation)} #{direction}"))
-      end
-      add_sort_tiebreaker(query, sorts.map(&:first))
+      orders = sorts.map { |column, direction| Arel.sql("#{get_sort_expression(column, query)} #{direction}") }
+      add_sort_tiebreaker(query.reorder(*orders, *query.order_values), sorts.map(&:first))
     end
 
     def default_sorts
@@ -290,8 +290,14 @@ module Infotable
     end
 
     def scope_count(scope, async: false)
-      query = build_query(scope)
-      (async ? query.async_count(:all) : query.count(:all)).then { _1.is_a?(Hash) ? _1.size : _1 } # a grouped query counts its groups
+      count_rows(build_query(scope), async: async)
+    end
+
+    # Without the ORDER BY, which a grouped count would keep while it may name a select alias the
+    # count does not select (`order("posts_n DESC")`). A grouped query counts its groups.
+    def count_rows(query, async: false)
+      query = query.unscope(:order)
+      (async ? query.async_count(:all) : query.count(:all)).then { _1.is_a?(Hash) ? _1.size : _1 }
     end
 
     # Normalize sort direction to always be a string ('asc' or 'desc')
