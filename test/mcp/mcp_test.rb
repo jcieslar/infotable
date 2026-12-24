@@ -26,6 +26,8 @@ class McpTest < ActiveSupport::TestCase
     assert_equal "Post", posts["model"]
     assert posts["columns"].any? { _1["name"] == "title" }
     assert_includes posts.keys, "no_authorize_block"
+    assert_equal "default", posts["theme"]
+    assert_equal "compact", payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "CompactUsersTable" }["theme"]
   end
 
   test "describe_dsl lists column options from the code" do
