@@ -23,9 +23,6 @@ gem "importmap-rails"
 # Pagination
 gem "pagy"
 
-# Styling (for dummy app)
-gem "tailwindcss-rails"
-
 # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
 gem "rubocop-rails-omakase", require: false
 
