@@ -20,5 +20,14 @@
         <%= infotable table_name, title: "Users", subtitle: "#{label} theme" %>
       </section>
     <% end %>
+
+    <section class="my-8" data-theme-demo="switchable_users_table">
+      <h2 class="text-lg font-semibold text-gray-900">Picked by the user</h2>
+      <p class="mb-3 text-sm text-gray-600">
+        <code class="text-sm">theme_switcher</code>: Filters, then the Columns tab, then Density. The choice is kept per table in the browser.
+        This page starts the table compact with <code class="text-sm">infotable :switchable_users_table, theme: :compact</code>.
+      </p>
+      <%= infotable :switchable_users_table, title: "Users", subtitle: "Your density", theme: :compact %>
+    </section>
   </div>
 </div>

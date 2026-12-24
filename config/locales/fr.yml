@@ -135,6 +135,13 @@ fr:
     scopes:
       label: "Vues"
 
+    theme_switcher:
+      label: "Densité"
+      themes:
+        compact: "Compact"
+        default: "Par défaut"
+        comfortable: "Confortable"
+
     search:
       placeholder: "Rechercher..."
       label: "Rechercher dans le tableau"

@@ -93,7 +93,7 @@ class ThemesRenderTest < ActionDispatch::IntegrationTest
   test "the theme is resolved once per render, not per row" do
     calls = 0
     resolve = CompactUsersTable.method(:table_theme)
-    CompactUsersTable.stub(:table_theme, -> { calls += 1; resolve.call }) do
+    CompactUsersTable.stub(:table_theme, ->(name = nil) { calls += 1; resolve.call(name) }) do
       frame(:compact_users_table, per_page: 3)
     end
 

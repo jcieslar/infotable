@@ -14,7 +14,7 @@
     per_page_options: table_class.pagination_settings[:per_page_options],
     drawer_position: Infotable.configuration.drawer_position,
     drawer_width: Infotable.configuration.drawer_width,
-    theme: Infotable.configuration.theme
+    theme: nil
   }) %>
 <% end %>
 <%# Set title and subtitle with priority: local_assigns > table_class settings > defaults %>
@@ -22,7 +22,9 @@
 <% subtitle = local_assigns.fetch(:subtitle, table_class.subtitle) %>
 <% initial_state = table_class.url_state? ? infotable_initial_state(table_name) : {} %>
 <% rail = table_class.rail_toolbar? %>
-<% theme = infotable_theme(table_class) %>
+<% theme = infotable_theme(table_class, config.theme) %>
+<% theme_name = config.theme || table_class.theme_name %>
+<% switcher_themes = table_class.theme_switcher_themes %>
 <%
   export_params = {
     table_name: table_name,
@@ -39,17 +41,21 @@
 <% editing = table_class.inline_editing? || table_class.modal_editing? %>
 <% wrapper_data = editing ? infotable_editor_attributes(table_name, table_class, theme)[:data] : {} %>
 <% wrapper_data[:action] = [ wrapper_data[:action], "keydown->infotable--keyboard#keydown focusin->infotable--keyboard#focusin infotable:row-updated->infotable--keyboard#reset" ].compact.join(" ") %>
-<div class="w-full relative overflow-hidden scheme-light" data-controller="infotable--table infotable--drawer<%= " infotable--editor" if editing %> infotable--keyboard" <%= tag.attributes(data: wrapper_data) %> data-infotable--table-name-value="<%= table_name %>" data-infotable--table-url-state-value="<%= table_class.url_state? %>" data-infotable--table-resizable-value="<%= table_class.resizable_columns? %>" data-resize-label="<%= t('infotable.table.resize_column') %>"<% if table_class.checkbox_enabled? %> data-infotable--table-ids-url-value="<%= Infotable::Engine.routes.url_helpers.table_ids_path(table_name: table_name) %>"<% end %>>
-  <div class="<%= theme[:container] %> relative<%= " flex" if rail %>" style="overflow: hidden;">
+<% if switcher_themes.any? %>
+  <% wrapper_data.merge!(infotable__theme_switcher_name_value: table_name, infotable__theme_switcher_current_value: theme_name,
+                         infotable__theme_switcher_slots_value: [ theme_name, *switcher_themes ].uniq.to_h { [ _1, infotable_theme(table_class, _1).classes.slice(*Infotable::Themes::CHROME_SLOTS) ] }.to_json) %>
+<% end %>
+<div class="w-full relative overflow-hidden scheme-light" data-controller="infotable--table infotable--drawer<%= " infotable--editor" if editing %> infotable--keyboard<%= " infotable--theme-switcher" if switcher_themes.any? %>" <%= tag.attributes(data: wrapper_data) %> data-infotable--table-name-value="<%= table_name %>" data-infotable--table-url-state-value="<%= table_class.url_state? %>" data-infotable--table-resizable-value="<%= table_class.resizable_columns? %>" data-resize-label="<%= t('infotable.table.resize_column') %>"<% if table_class.checkbox_enabled? %> data-infotable--table-ids-url-value="<%= Infotable::Engine.routes.url_helpers.table_ids_path(table_name: table_name) %>"<% end %>>
+  <div class="<%= theme[:container] %> relative<%= " flex" if rail %>" style="overflow: hidden;" data-infotable-slot="container">
    <div class="<%= rail ? "flex-1 min-w-0" : "w-full" %>">
     <%# Header section with controls (hidden with `toolbar :rail`) %>
     <% unless rail %>
-    <div class="<%= theme[:header_bar] %>">
+    <div class="<%= theme[:header_bar] %>" data-infotable-slot="header_bar">
       <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
         <div>
-          <h2 class="<%= theme[:title] %>"><%= title %></h2>
+          <h2 class="<%= theme[:title] %>" data-infotable-slot="title"><%= title %></h2>
           <% if subtitle.present? %>
-            <p class="<%= theme[:subtitle] %>"><%= subtitle %></p>
+            <p class="<%= theme[:subtitle] %>" data-infotable-slot="subtitle"><%= subtitle %></p>
           <% end %>
         </div>
         <div class="flex flex-wrap items-center gap-3">
@@ -62,6 +68,7 @@
                    aria-label="<%= t('infotable.search.label') %>"
                    aria-keyshortcuts="/"
                    data-action="input->infotable--table#search"
+                   data-infotable-slot="search"
                    class="w-full sm:w-56 <%= theme[:search] %>">
           <% end %>
           <%# Export CSV button %>
@@ -71,6 +78,7 @@
              data-exporting-text="<%= t('infotable.table.buttons.exporting') %>"
              data-turbo="false"
              download
+             data-infotable-slot="button"
              class="inline-flex items-center <%= theme[:button] %>">
             <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -81,6 +89,7 @@
           <% if table_class.filters_button_visible? %>
             <button type="button"
                     data-action="click->infotable--drawer#open"
+                    data-infotable-slot="button"
                     class="inline-flex items-center <%= theme[:button] %>">
               <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
@@ -127,7 +136,8 @@
 
     <%# Main content frame %>
     <turbo-frame id="<%= table_name %>_content"
-                 src="<%= infotable_table_path(initial_state.merge(table_name: table_name)) %>"
+                 src="<%= infotable_table_path(initial_state.merge(table_name: table_name, theme: config.theme).compact) %>"
+                 <%= 'loading="lazy"'.html_safe if switcher_themes.any? %>
                  data-action="turbo:frame-load->infotable--table#handleFrameLoad turbo:frame-load->infotable--keyboard#reset">
       <%# Loading state %>
       <div class="flex items-center justify-center py-16">
@@ -151,7 +161,7 @@
   <%# Drawer - positioned within table bounds, starts completely hidden off-screen %>
   <div <%= tag.attributes(infotable_drawer_attributes(config, rail: rail)) %>>
     <div data-infotable--drawer-target="content" class="h-full flex flex-col overflow-hidden">
-      <%= render "infotable/tables/side_panel", table_name: table_name, table_class: table_class, config: config %>
+      <%= render "infotable/tables/side_panel", table_name: table_name, table_class: table_class, config: config, theme: theme, theme_name: theme_name, switcher_themes: switcher_themes %>
     </div>
   </div>
 
@@ -164,6 +174,7 @@
     <dialog data-infotable--editor-target="dialog"
             data-action="close->infotable--editor#modalClosed"
             aria-labelledby="<%= modal_frame_id %>_title"
+            data-infotable-slot="dialog"
             class="m-auto max-h-[90vh] overflow-y-auto <%= theme[:dialog] %>">
       <turbo-frame id="<%= modal_frame_id %>"
                    data-infotable--editor-target="modalFrame"

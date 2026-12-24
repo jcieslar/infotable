@@ -71,6 +71,15 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/column :price,.*?aggregate: :sum\n/m, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover the theme switcher" do
+    assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "theme_switcher"
+    tables = payload(call(Infotable::Mcp::ListTables)).index_by { _1["class"] }
+    assert_equal %w[compact default comfortable], tables["SwitchableUsersTable"]["theme_switcher"]
+    assert_equal [], tables["UsersTable"]["theme_switcher"]
+    assert payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].any? { _1["param"] == "theme_switcher" }
+    assert_match(/^  theme_switcher$/, payload(call(Infotable::Mcp::GenerateTable, model: "Post", only: %w[title], theme_switcher: true))["code"])
+  end
+
   test "describe_dsl and list_tables cover scope tabs" do
     assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "scope"
     users = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "UsersTable" }

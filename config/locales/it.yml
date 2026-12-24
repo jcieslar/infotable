@@ -135,6 +135,13 @@ it:
     scopes:
       label: "Viste"
 
+    theme_switcher:
+      label: "Densità"
+      themes:
+        compact: "Compatto"
+        default: "Predefinito"
+        comfortable: "Comodo"
+
     search:
       placeholder: "Cerca..."
       label: "Cerca nella tabella"

@@ -59,6 +59,7 @@ module Infotable
           sort: { type: "string", description: "column:direction, e.g. created_at:desc" },
           toolbar: { type: "string", enum: %w[header rail] },
           theme: { type: "string", description: "default, compact, comfortable or a theme the app registered" },
+          theme_switcher: { type: "boolean", description: "Users pick compact, default or comfortable in the drawer" },
           row_click: { type: "boolean" },
           infinite_scroll: { type: "boolean" },
           countless: { type: "boolean" },

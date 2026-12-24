@@ -152,6 +152,13 @@ class TableGeneratorTest < Rails::Generators::TestCase
     Object.send(:remove_const, :ScopedEnumUser) if Object.const_defined?(:ScopedEnumUser)
   end
 
+  test "--theme-switcher lets users pick the density" do
+    run_generator %w[User --only=name --theme-switcher]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedSwitcherTable")
+
+    assert_equal %i[compact default comfortable], table.theme_switcher_themes
+  end
+
   test "namespaced models go into a matching folder and module" do
     module_name = "GenSpace"
     Object.const_set(module_name, Module.new)

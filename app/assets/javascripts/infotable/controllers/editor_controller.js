@@ -237,9 +237,13 @@ export default class extends Controller {
     message.focus()
   }
 
+  // The form renders in the table's current theme (the theme switcher keeps it on the frame's URL)
   editUrl(id, column = null) {
     const url = new URL(this.editUrlValue.replace("__ID__", encodeURIComponent(id)), window.location.href)
     if (column) url.searchParams.set("column", column)
+    const frame = this.element.querySelector("turbo-frame[id$='_content'][src]")
+    const theme = frame && new URL(frame.getAttribute("src"), window.location.href).searchParams.get("theme")
+    if (theme) url.searchParams.set("theme", theme)
     return url.toString()
   }
 

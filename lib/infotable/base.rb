@@ -83,7 +83,7 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
-        %i[@scope_list @default_scope_name @scope_counts_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
+        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
@@ -532,11 +532,41 @@ module Infotable
       end
 
       # The Infotable::Theme the views render with: the table's theme (or config.theme), then
-      # `row_size` (padding and text size), then the slots the table replaced
-      def table_theme
-        theme = Infotable::Themes.fetch(@theme_setting[:name] || Infotable.configuration.theme)
-        theme = theme.merge(Infotable::Themes::ROW_SIZES.fetch(@row_size_settings[:size])) if @row_size_settings[:size]
+      # `row_size` (padding and text size), then the slots the table replaced. A theme picked for one
+      # render (`infotable ..., theme:` or the theme switcher) replaces the theme and its row size;
+      # the replaced slots still apply.
+      def table_theme(name = nil)
+        theme = Infotable::Themes.fetch(name || theme_name)
+        theme = theme.merge(Infotable::Themes::ROW_SIZES.fetch(@row_size_settings[:size])) if @row_size_settings[:size] && name.nil?
         theme.merge(@theme_setting[:slots])
+      end
+
+      # The name of the table's theme (`theme`, else config.theme)
+      def theme_name
+        (@theme_setting[:name] || Infotable.configuration.theme).to_sym
+      end
+
+      # Lets users switch the table between themes in the columns drawer; the browser remembers the
+      # choice per table. Without names: compact, default and comfortable. On for every table with
+      # `config.theme_switcher = true`; `theme_switcher false` turns it off for one.
+      #   theme_switcher
+      #   theme_switcher :default, :brand
+      def theme_switcher(*names)
+        @theme_switcher_setting = if names == [ false ] || names == [ true ] || names.empty?
+          names != [ false ]
+        else
+          names.map { Infotable::Themes.fetch(_1).name.to_sym }.uniq.freeze # unknown names fail here
+        end
+      end
+
+      # The themes the switcher offers (empty: no switcher)
+      def theme_switcher_themes
+        setting = @theme_switcher_setting.nil? ? Infotable.configuration.theme_switcher : @theme_switcher_setting
+        case setting
+        when Array then setting
+        when true then Infotable::Themes::SWITCHER
+        else []
+        end
       end
 
       # Show/hide filters button

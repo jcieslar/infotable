@@ -178,10 +178,12 @@ module Infotable
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
@@ -209,10 +211,12 @@ application.register("infotable--keyboard", InfoTableKeyboardController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 #{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
@@ -251,10 +255,12 @@ import InfoTableKeyboardController from "infotable/controllers/keyboard_controll
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
@@ -282,10 +288,12 @@ application.register("infotable--keyboard", InfoTableKeyboardController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 #{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
@@ -321,10 +329,12 @@ import InfoTableKeyboardController from "infotable/controllers/keyboard_controll
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
@@ -352,10 +362,12 @@ application.register("infotable--keyboard", InfoTableKeyboardController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableThemeSwitcherController from "infotable/controllers/theme_switcher_controller"
 import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--theme-switcher", InfoTableThemeSwitcherController)
 #{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 

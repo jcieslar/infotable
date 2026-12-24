@@ -170,7 +170,7 @@ export default class extends Controller {
 
     const framePath = new URL(frame.src, window.location.href)
     for (const [key, value] of framePath.searchParams) {
-      if (value === "" || key === "format" || key === "table_name") continue
+      if (value === "" || key === "format" || key === "table_name" || key === "theme") continue
       if (key === "page" && value === "1") continue
       next.searchParams.append(this.toUrlKey(key), value)
     }
@@ -232,6 +232,7 @@ export default class extends Controller {
     params.delete("page")
     params.delete("per_page")
     params.delete("format")
+    params.delete("theme")
     params.sort()
     const scope = params.toString()
 

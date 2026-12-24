@@ -135,6 +135,13 @@ en:
     scopes:
       label: "Views"
 
+    theme_switcher:
+      label: "Density"
+      themes:
+        compact: "Compact"
+        default: "Default"
+        comfortable: "Comfortable"
+
     search:
       placeholder: "Search..."
       label: "Search table"

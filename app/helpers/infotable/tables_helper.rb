@@ -28,9 +28,10 @@ module Infotable
       render partial: "infotable/tables/table", locals: locals
     end
 
-    # The table's Infotable::Theme (class strings per slot), resolved once per request and table
-    def infotable_theme(table_class)
-      (@infotable_themes ||= {})[table_class] ||= table_class.table_theme
+    # The table's Infotable::Theme (class strings per slot), resolved once per request and table.
+    # `name`: a theme picked for this render (`?theme=` inside the engine, `infotable theme:` on a page).
+    def infotable_theme(table_class, name = @infotable_theme_name)
+      (@infotable_themes ||= {})[[ table_class, name ]] ||= table_class.table_theme(name)
     end
 
     # Inline width style for a header/body cell. Data columns are clipped to their width (ellipsis);
@@ -117,7 +118,7 @@ module Infotable
         per_page_options: options[:per_page_options] || table_class.pagination_settings[:per_page_options],
         drawer_position: options[:drawer_position] || Infotable.configuration.drawer_position,
         drawer_width: options[:drawer_width] || Infotable.configuration.drawer_width,
-        theme: options[:theme] || Infotable.configuration.theme,
+        theme: (Infotable::Themes.fetch(options[:theme]).name.to_sym if options[:theme]), # nil: the table's own theme
         autofilter: options.fetch(:autofilter, Infotable.configuration.autofilter)
       })
     end
@@ -208,7 +209,7 @@ module Infotable
     end
 
     def infotable_row_path(table_name, record)
-      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id)
+      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id, theme: @infotable_theme_name)
     end
 
     # Data attributes of the table wrapper for the infotable--editor controller
@@ -258,7 +259,8 @@ module Infotable
         sort: scalar_request_param(:sort),
         page: scalar_request_param(:page),
         per_page: scalar_request_param(:per_page),
-        scope: scalar_request_param(:scope)
+        scope: scalar_request_param(:scope),
+        theme: @infotable_theme_name
       }
       base_params[:search] = params[:search] if params[:search].is_a?(String) && params[:search].present?
       base_params[:filters] = params[:filters].to_unsafe_h if params[:filters].respond_to?(:to_unsafe_h) && params[:filters].present?

@@ -9,7 +9,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ✨ **Server-side operations** - Filtering, sorting, searching, pagination all on the backend
 - ⚡ **No page reloads** - Built with Hotwire (Turbo + Stimulus)
 - 🎨 **Pure Tailwind CSS** - Beautiful, modern UI using only Tailwind utility classes (no custom CSS!)
-- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; see [Themes & styling](#themes--styling)
+- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; `theme_switcher` lets users pick; see [Themes & styling](#themes--styling)
 - 🔧 **Highly customizable** - Easy to override defaults and add custom formatters
 - 📦 **Works with any bundler** - Importmap, esbuild, webpack, vite—we support them all
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
@@ -134,6 +134,7 @@ Infotable.configure do |config|
 
   # Look of every table (a table can pick its own with `theme`)
   config.theme = :default  # :default, :compact, :comfortable or a registered theme
+  config.theme_switcher = false  # true: users pick compact / default / comfortable per table
 end
 ```
 
@@ -162,6 +163,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `url_state` | Boolean | `true` | Mirror search, filters, sort and page in the address bar (override per table with `url_state false`) |
 | `max_filter_options` | Integer | `500` | Cap on `<option>`s in a select filter (`nil` = no cap) |
 | `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
+| `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
 `turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
 
@@ -596,6 +598,21 @@ end
 
 `row_size :slim / :mid / :default` replaces the `header_padding`, `cell_padding` and `text_size` slots; slots you name in `theme` win over it. Subclasses inherit the theme, its replaced slots and `row_size`.
 
+### Letting users pick a theme
+
+```ruby
+class OrdersTable < Infotable::Base
+  theme_switcher                        # compact, default and comfortable
+  # theme_switcher :default, :brand     # or the themes you name (registered ones too)
+end
+```
+
+The Columns tab of the drawer gets a "Density" choice. The browser remembers it per table (`localStorage`, key `infotable_theme_<table>`) and sends it as `?theme=` with every request of the table: pages, sorting, filters, infinite scroll, editing and footer totals render in it. The server only accepts registered theme names; anything else renders the table's own theme. The page around the rows (header bar, toolbar buttons, search box, dialog) switches in the browser, from the classes of the offered themes. Until the user picks one, the table shows its own theme (or the `theme:` of the [view helper](#available-options)). The choice replaces the theme and `row_size`; slots the table replaced in `theme` still apply. `config.theme_switcher = true` gives every table the switcher.
+
+With the switcher the table's frame starts `loading="lazy"`, and the `infotable--theme-switcher` Stimulus controller (registered by the installer; manual setups: see [Installation](#installation)) applies the stored choice before the frame loads, so the table renders once.
+
+On one page you can also pick the theme for one rendering: `<%= infotable :orders_table, theme: :compact %>`.
+
 ### Your own theme
 
 Register it once and use it like a built-in one. `base:` (default `:default`) gives every slot you leave out:
@@ -952,7 +969,7 @@ config.autofilter = false # Require "Apply Filters" button click
 | `per_page_options` | Array | Override per page options |
 | `drawer_position` | Symbol | Override drawer position |
 | `drawer_width` | String | Override drawer width |
-| `theme` | Symbol | Not applied yet: set `theme` in the table class or `config.theme` |
+| `theme` | Symbol | This rendering's theme (a registered name; unknown names raise `ArgumentError`). It replaces the table's theme and `row_size`, its replaced slots still apply. With the [theme switcher](#letting-users-pick-a-theme) it is the starting point until the user picks one |
 
 ---
 

@@ -135,6 +135,13 @@ pl:
     scopes:
       label: "Widoki"
 
+    theme_switcher:
+      label: "Gęstość"
+      themes:
+        compact: "Kompaktowy"
+        default: "Domyślny"
+        comfortable: "Wygodny"
+
     search:
       placeholder: "Szukaj..."
       label: "Szukaj w tabeli"

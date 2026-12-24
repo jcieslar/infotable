@@ -181,6 +181,13 @@ module Infotable
       })
     }.freeze
 
+    # What the theme switcher offers by default, from dense to roomy
+    SWITCHER = %i[compact default comfortable].freeze
+
+    # The slots the page around the frame uses (the header bar, toolbar, drawer search, dialog): the
+    # theme switcher swaps them in the browser, the frame's own markup comes from the server
+    CHROME_SLOTS = %i[container header_bar title subtitle search button dialog].freeze
+
     def self.built_in
       BUILT_IN
     end

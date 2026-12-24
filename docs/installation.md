@@ -73,6 +73,7 @@ To your `app/javascript/controllers/index.js`:
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
+import "/path/to/gem/app/assets/javascripts/infotable/controllers/theme_switcher_controller.js"
 import "/path/to/gem/app/assets/javascripts/infotable/controllers/keyboard_controller.js"
 ```
 
@@ -357,6 +358,7 @@ or
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/table_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/drawer_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/editor_controller.js"
+  import "/path/to/gem/app/assets/javascripts/infotable/controllers/theme_switcher_controller.js"
   import "/path/to/gem/app/assets/javascripts/infotable/controllers/keyboard_controller.js"
   ```
 - Rebuild JavaScript: `npm run build`

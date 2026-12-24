@@ -135,6 +135,13 @@ de:
     scopes:
       label: "Ansichten"
 
+    theme_switcher:
+      label: "Dichte"
+      themes:
+        compact: "Kompakt"
+        default: "Standard"
+        comfortable: "Komfortabel"
+
     search:
       placeholder: "Suchen..."
       label: "Tabelle durchsuchen"

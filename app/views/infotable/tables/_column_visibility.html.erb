@@ -1,5 +1,22 @@
 <%# Column Visibility Panel %>
 <div class="px-4 py-4">
+  <%# Theme switcher (`theme_switcher`): the infotable--theme-switcher controller applies and remembers the choice %>
+  <% if local_assigns[:switcher_themes].present? %>
+    <fieldset class="mb-5">
+      <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500"><%= t('infotable.theme_switcher.label') %></legend>
+      <div class="grid gap-1 rounded-lg bg-gray-100 p-1" style="grid-template-columns: repeat(<%= switcher_themes.size %>, minmax(0, 1fr));">
+        <% switcher_themes.each do |name| %>
+          <label class="flex cursor-pointer items-center justify-center rounded-md px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 has-[:checked]:bg-white has-[:checked]:text-gray-900 has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-500">
+            <input type="radio" class="sr-only" name="infotable_theme_<%= table_name %>" value="<%= name %>"
+                   data-infotable--theme-switcher-target="choice"
+                   data-action="change->infotable--theme-switcher#choose"
+                   <%= "checked" if name == theme_name %>>
+            <%= t("infotable.theme_switcher.themes.#{name}", default: name.to_s.humanize) %>
+          </label>
+        <% end %>
+      </div>
+    </fieldset>
+  <% end %>
   <div class="mb-3">
     <p class="text-sm text-gray-600"><%= t('infotable.columns.instructions') %></p>
   </div>

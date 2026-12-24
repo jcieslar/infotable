@@ -35,6 +35,7 @@ module Infotable
           default_sort: table.sort_settings.presence,
           toolbar: table.toolbar_mode,
           theme: table.table_theme.name,
+          theme_switcher: table.theme_switcher_themes,
           batch_actions: table.batch_action_list.map { _1[:name] },
           row_click: table.row_click?,
           editable: table.editable_columns.map { _1[:name] },
@@ -59,7 +60,7 @@ module Infotable
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
                              toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions authorize export_columns
                              table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
-                             scope scope_counts],
+                             scope scope_counts theme_switcher],
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
@@ -93,6 +94,7 @@ module Infotable
             { param: "per_page", ask: "Rows per page?", choices: [ 10, 25, 50, 100 ], default: 25 },
             { param: "toolbar", ask: "Toolbar: header bar or slim rail?", choices: %w[header rail], default: "header" },
             { param: "theme", ask: "Look: default, compact (dense grid) or comfortable (larger text, zebra rows)?", choices: Infotable::Themes.names, default: "default" },
+            { param: "theme_switcher", ask: "Let users switch between compact, default and comfortable?", default: false },
             { param: "checkbox", ask: "Row selection column?", default: false },
             { param: "row_click", ask: "Clicking a row opens it (needs row_link)?", default: false },
             { param: "infinite_scroll", ask: "Infinite scroll instead of pages?", default: false },

@@ -135,6 +135,13 @@ el:
     scopes:
       label: "Προβολές"
 
+    theme_switcher:
+      label: "Πυκνότητα"
+      themes:
+        compact: "Συμπαγές"
+        default: "Προεπιλογή"
+        comfortable: "Άνετο"
+
     search:
       placeholder: "Αναζήτηση..."
       label: "Αναζήτηση στον πίνακα"
