@@ -182,8 +182,6 @@ module Infotable
       Infotable::Engine.routes.url_helpers.table_export_path(options)
     end
 
-    # ---- Editing (`editable:` columns) ----
-
     # The turbo-frame an editor loads into: one per table for the cell being edited, one for the modal form
     def infotable_editor_frame_id(table_name, inline:)
       "#{table_name}_#{inline ? 'inline' : 'row'}_editor"
