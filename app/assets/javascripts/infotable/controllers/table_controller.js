@@ -28,6 +28,8 @@ export default class extends Controller {
   }
 
   connect() {
+    this.adoptCachedPage()
+
     // Apply column order from localStorage first (must be before visibility)
     this.applyColumnOrder()
 
@@ -62,6 +64,16 @@ export default class extends Controller {
     document.addEventListener("infotable:apply-columns", this.boundApplyColumns)
     document.addEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.addEventListener("infotable:filters-changed", this.boundUpdateExportLink)
+  }
+
+  // Turbo's cache brings the page back with its rows, so no frame load follows. The resize handles in
+  // it are copies without listeners (connect adds new ones), and the next change is not the first one.
+  adoptCachedPage() {
+    const frame = document.getElementById(`${this.nameValue}_content`)
+    if (!frame?.hasAttribute("complete")) return
+
+    frame.querySelectorAll("[data-resize-handle]").forEach(handle => handle.remove())
+    this.handleFrameLoad({ target: frame })
   }
 
   disconnect() {
@@ -214,14 +226,33 @@ export default class extends Controller {
       return
     }
 
+    if (this.leavingPage()) return
+
     // The first change on a fresh page replaces the entry, later ones add entries for Back
-    const state = { turbo: { restorationIdentifier: (crypto.randomUUID?.() ?? `infotable-${Date.now()}-${Math.random().toString(36).slice(2)}`) } }
-    if (this.urlStateStarted) {
-      window.history.pushState(state, "", next)
-    } else {
-      window.history.replaceState(window.history.state, "", next)
-    }
+    this.changeAddress(next, { add: this.urlStateStarted })
     this.urlStateStarted = true
+  }
+
+  // The address already belongs to another page (Back, or a link whose page is about to render), while this one
+  // is still on screen. Rows that arrive now must not change it.
+  leavingPage() {
+    const visit = window.Turbo?.session?.navigator?.currentVisit
+    return Boolean(visit && visit.state === "started" && visit.historyChanged)
+  }
+
+  // Through Turbo's own history, which numbers the entries and keeps the scroll position of each. The page on
+  // screen now belongs to the new address: without telling Turbo it would cache these rows under the old one.
+  // A page that came from the cache is still in it, not a copy, so its old address would show these rows too.
+  changeAddress(url, { add }) {
+    const session = window.Turbo?.session
+    if (!session?.history) {
+      add ? window.history.pushState({}, "", url) : window.history.replaceState(window.history.state, "", url)
+      return
+    }
+
+    add ? session.history.push(url) : session.history.replace(url, session.history.restorationIdentifier)
+    session.view.lastRenderedLocation = url
+    session.cache.clear()
   }
 
   applyUrlStateToControls() {
@@ -700,10 +731,8 @@ export default class extends Controller {
         }
       }
 
-      if (!table) {
-        console.warn(`Table not found for: ${tableName}`)
-        return
-      }
+      // Nothing to do before the first rows load and when there are none
+      if (!table) return
 
       const headers = table.querySelectorAll("thead th[data-column-name]")
 
@@ -928,6 +957,7 @@ export default class extends Controller {
         cell.style.width = cell.style.maxWidth = cell.style.minWidth = `${width}px`
       }
     })
+    this.updateResizeValue(table.querySelector(`th[data-column-name="${escaped}"]`))
   }
 
   applyColumnWidths(onlyRows = null) {
@@ -951,16 +981,27 @@ export default class extends Controller {
       handle.setAttribute("role", "separator")
       handle.setAttribute("aria-orientation", "vertical")
       handle.setAttribute("aria-label", `${header.textContent.trim()}: ${this.resizeLabel()}`)
+      handle.setAttribute("aria-valuemin", this.constructor.MIN_COLUMN_WIDTH)
+      handle.setAttribute("aria-valuemax", this.constructor.MAX_COLUMN_WIDTH)
       handle.tabIndex = 0
       handle.className = "absolute top-0 bottom-0 right-0 w-2 cursor-col-resize touch-none select-none hover:bg-indigo-400/40 focus:bg-indigo-400/60 focus:outline-none"
 
       handle.addEventListener("pointerdown", event => this.startResize(event, header, handle))
       handle.addEventListener("keydown", event => this.resizeWithKeys(event, header))
+      // Other columns and the window change the width too
+      handle.addEventListener("focus", () => this.updateResizeValue(header))
       handle.addEventListener("dblclick", event => { event.stopPropagation(); this.resetColumnWidth(header) })
       handle.addEventListener("click", event => { event.preventDefault(); event.stopPropagation() })
 
       header.appendChild(handle)
+      this.updateResizeValue(header)
     })
+  }
+
+  // A separator that takes focus has to tell its position: the width in px, within the limits of resizing
+  updateResizeValue(header) {
+    header?.querySelector("[data-resize-handle]")
+      ?.setAttribute("aria-valuenow", this.clampColumnWidth(header.getBoundingClientRect().width))
   }
 
   resizeLabel() {
@@ -1059,10 +1100,7 @@ export default class extends Controller {
         }
       }
 
-      if (!table) {
-        console.warn(`Table not found for pinning: ${tableName}`)
-        return
-      }
+      if (!table) return
 
       let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
       // Pinned cells need an opaque background that follows the row (hover, stripes): the theme's pinned_cell

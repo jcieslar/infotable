@@ -1,4 +1,5 @@
 require "test_helper"
+require "open3"
 
 class EngineTest < ActiveSupport::TestCase
   test "Pagy is not mixed into host controllers or views" do
@@ -18,5 +19,18 @@ class EngineTest < ActiveSupport::TestCase
 
   test "engine helpers available in host views" do
     assert_includes ApplicationController._helpers.ancestors, Infotable::TablesHelper
+  end
+
+  test "the app boots when ActionController::Base is loaded before the initializers run" do
+    script = <<~RUBY
+      require "./test/dummy/config/application"
+      ActionController::Base
+      Rails.application.initialize!
+      print ApplicationController._helpers.include?(Infotable::TablesHelper)
+    RUBY
+    output, error, status = Open3.capture3({ "RAILS_ENV" => "test" }, RbConfig.ruby, "-e", script, chdir: Infotable::Engine.root.to_s)
+
+    assert status.success?, error
+    assert_equal "true", output
   end
 end

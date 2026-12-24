@@ -115,6 +115,83 @@ class UrlStateTest < ApplicationSystemTestCase
     assert_equal "", find("input[name='search']").value
   end
 
+  test "Back through another page shows the rows that belong to each address" do
+    visit "/users"
+    wait_for_table("users_table")
+    fill_in "search", with: "carol"
+    assert_state("users_table", "search", "carol")
+    click_link "Products", match: :first
+    assert_current_path "/products"
+
+    page.go_back
+    assert_state("users_table", "search", "carol")
+    assert_selector "turbo-frame#users_table_content tbody tr", count: 1
+    page.go_back
+    assert_state("users_table", "search", nil)
+    assert_selector "turbo-frame#users_table_content tbody tr", minimum: 10
+  end
+
+  test "Turbo knows the address and the order of the entries the table adds" do
+    visit "/users"
+    wait_for_table("users_table")
+    start = page.evaluate_script("history.state.turbo.restorationIndex")
+
+    %w[carol extra].each.with_index(1) do |text, step|
+      fill_in "search", with: text
+      assert_state("users_table", "search", text)
+      assert_equal start + step, page.evaluate_script("history.state.turbo.restorationIndex")
+      assert_equal current_url, page.evaluate_script("Turbo.session.history.location.href")
+    end
+  end
+
+  test "a table restored from Turbo's cache still works" do
+    visit "/users"
+    wait_for_table("users_table")
+    fill_in "search", with: "carol"
+    assert_state("users_table", "search", "carol")
+    assert_selector "turbo-frame#users_table_content tbody tr", count: 1
+    click_link "Products", match: :first
+    assert_current_path "/products"
+    page.go_back
+    assert_selector "turbo-frame#users_table_content tbody tr", count: 1
+
+    handle = find("th[data-column-name='name'] [data-resize-handle]")
+    width = handle["aria-valuenow"].to_i
+    page.execute_script("document.querySelector(\"th[data-column-name='name'] [data-resize-handle]\").focus()")
+    page.driver.browser.keyboard.type(:Right)
+    assert_selector "th[data-column-name='name'] [data-resize-handle][aria-valuenow='#{width + 10}']"
+
+    fill_in "search", with: "extra"
+    assert_state("users_table", "search", "extra")
+    page.go_back
+    assert_state("users_table", "search", "carol")
+  end
+
+  test "rows that arrive after the user went Back leave the address alone" do
+    visit "/products"
+    assert_selector "turbo-frame#products_table_content"
+    click_link "Users", match: :first
+    wait_for_table("users_table")
+
+    # The rows arrive first, while the page the user went back to is still loading
+    page.execute_script(<<~JS)
+      Turbo.cache.clear()
+      addEventListener("turbo:before-fetch-request", event => {
+        event.preventDefault()
+        setTimeout(() => event.detail.resume(), event.target.id === "users_table_content" ? 300 : 1500)
+      })
+      addEventListener("turbo:frame-load", event => { window.loadedOn = location.href })
+      document.getElementById("users_table_content").src += "?search=carol"
+      history.back()
+    JS
+    page.document.synchronize { page.evaluate_script("window.loadedOn") || raise(Capybara::ExpectationNotMet, "the rows have not arrived") }
+    assert_equal "/products", URI.parse(page.evaluate_script("window.loadedOn")).path
+
+    assert_selector "turbo-frame#products_table_content"
+    assert_equal "/products", URI.parse(current_url).request_uri
+    assert_no_selector "turbo-frame#users_table_content"
+  end
+
   test "garbage in the URL does not break the page" do
     [ "users_table=oops", "users_table[page]=abc&users_table[filters]=1&users_table[sort_column][]=x",
       "users_table[filters][age][from]=NaN&users_table[per_page]=99999999999" ].each do |garbage|
