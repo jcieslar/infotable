@@ -6,7 +6,7 @@ module Infotable
                         filter_options_cache filter_options_limit filter_multi_select width].freeze
 
     class << self
-      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :slim_rows_settings, :row_size_settings, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting
+      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting
 
       def inherited(subclass)
         super
@@ -29,12 +29,10 @@ module Infotable
           enabled: false,
           url: nil
         }
-        subclass.slim_rows_settings = {
-          enabled: false
-        }
         subclass.row_size_settings = {
-          size: :default # :slim, :mid, :default
+          size: nil # :slim, :mid, :default; nil = the theme's own padding and text size
         }
+        subclass.theme_setting = { name: nil, slots: {} } # name nil = Infotable.configuration.theme
         subclass.filters_button_settings = {
           visible: true
         }
@@ -74,7 +72,7 @@ module Infotable
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
-           slim_rows_settings row_size_settings filters_button_settings display_settings
+           row_size_settings theme_setting filters_button_settings display_settings
            nil_value_settings empty_value_settings].each do |attr|
           subclass.public_send("#{attr}=", parent.public_send(attr).dup)
         end
@@ -377,7 +375,7 @@ module Infotable
         row_link_enabled? || row_click?
       end
 
-      # Set row size (padding and text size)
+      # Set row size (padding and text size); replaces those slots of the table's theme
       # @param size [Symbol] - Row size (:slim, :mid, :default)
       # @example
       #   row_size :slim
@@ -388,41 +386,50 @@ module Infotable
         unless valid_sizes.include?(size)
           raise ArgumentError, "Invalid row size: #{size}. Must be one of #{valid_sizes.join(', ')}"
         end
-        @row_size_settings ||= { size: :default }
         @row_size_settings[:size] = size
-
-        # Also set slim_rows for backward compatibility
-        @slim_rows_settings ||= { enabled: false }
-        @slim_rows_settings[:enabled] = (size == :slim)
       end
 
-      # Get current row size
+      # Get current row size (:default when the table leaves it to its theme)
       def row_size_value
-        @row_size_settings ||= { size: :default }
-
-        # Check slim_rows for backward compatibility
-        if @slim_rows_settings && @slim_rows_settings[:enabled]
-          return :slim
-        end
-
-        @row_size_settings[:size]
+        @row_size_settings[:size] || :default
       end
 
       # Enable slim rows (compact padding) - DEPRECATED: Use row_size(:slim) instead
       # @example
       #   slim_rows true
       def slim_rows(enabled = true)
-        @slim_rows_settings ||= { enabled: false }
-        @slim_rows_settings[:enabled] = enabled
-
-        # Also update row_size_settings for consistency
-        @row_size_settings ||= { size: :default }
-        @row_size_settings[:size] = enabled ? :slim : :default
+        @row_size_settings[:size] = enabled ? :slim : nil
       end
 
       # Check if slim rows is enabled - DEPRECATED: Use row_size_value instead
       def slim_rows_enabled?
         row_size_value == :slim
+      end
+
+      # The look of the table: a built-in theme (:default, :compact, :comfortable) or one added with
+      # `config.register_theme`, with some slots replaced if you like. Without a name, the slots are
+      # replaced on the inherited theme (or `config.theme`). See Infotable::Themes::SLOTS.
+      # @example
+      #   theme :compact
+      #   theme :comfortable, th: "text-sm font-bold text-gray-900", pinned_cell: "!bg-white"
+      #   theme td: "text-gray-900"
+      def theme(name = nil, **slot_overrides)
+        raise ArgumentError, "theme takes a theme name and/or slot overrides" if name.nil? && slot_overrides.empty?
+
+        Infotable::Themes.fetch(name || :default).merge(slot_overrides) # unknown names and slots fail here, not at render
+        @theme_setting = if name
+          { name: name.to_sym, slots: slot_overrides }
+        else
+          { name: @theme_setting[:name], slots: @theme_setting[:slots].merge(slot_overrides) }
+        end
+      end
+
+      # The Infotable::Theme the views render with: the table's theme (or config.theme), then
+      # `row_size` (padding and text size), then the slots the table replaced
+      def table_theme
+        theme = Infotable::Themes.fetch(@theme_setting[:name] || Infotable.configuration.theme)
+        theme = theme.merge(Infotable::Themes::ROW_SIZES.fetch(@row_size_settings[:size])) if @row_size_settings[:size]
+        theme.merge(@theme_setting[:slots])
       end
 
       # Show/hide filters button

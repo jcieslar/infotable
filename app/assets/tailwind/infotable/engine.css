@@ -2,4 +2,5 @@
    imports it with `@import "../builds/tailwind/infotable";` so Tailwind scans these files. */
 @source "../../../views/infotable";
 @source "../../../../lib/infotable/formatters";
+@source "../../../../lib/infotable/themes.rb";
 @source "../../javascripts/infotable";

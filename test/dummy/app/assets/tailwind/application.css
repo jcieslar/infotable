@@ -9,3 +9,6 @@
 
 /* Scan the InfoTable formatters (they contain Tailwind classes) */
 @source "../../../../../lib/infotable/formatters";
+
+/* Scan the InfoTable themes (class strings per slot) */
+@source "../../../../../lib/infotable/themes.rb";

@@ -71,6 +71,15 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_equal %i[id name], table.columns.map { _1[:name] }
   end
 
+  test "--theme sets the table's theme, and the default theme needs no line" do
+    run_generator %w[User --theme=compact]
+    assert_equal :compact, load_table(generated("app/infotable/users_table.rb"), "GeneratedCompactTable").table_theme.name
+
+    prepare_destination
+    run_generator %w[User --theme=default]
+    assert_no_match(/^\s+theme /, generated("app/infotable/users_table.rb"))
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"

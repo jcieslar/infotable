@@ -27,7 +27,7 @@
              placeholder="<%= t('infotable.search.placeholder') %>"
              aria-label="<%= t('infotable.search.label') %>"
              data-action="input->infotable--table#search"
-             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+             class="w-full <%= infotable_theme(table_class)[:search] %>">
     </div>
   <% end %>
 

@@ -26,6 +26,8 @@ class McpTest < ActiveSupport::TestCase
     assert_equal "Post", posts["model"]
     assert posts["columns"].any? { _1["name"] == "title" }
     assert_includes posts.keys, "no_authorize_block"
+    assert_equal "default", posts["theme"]
+    assert_equal "compact", payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "CompactUsersTable" }["theme"]
   end
 
   test "describe_dsl lists column options from the code" do
@@ -34,6 +36,23 @@ class McpTest < ActiveSupport::TestCase
     assert_equal Infotable::VERSION, dsl["version"]
     assert_equal Infotable::Base::COLUMN_OPTIONS.map(&:to_s), dsl["column_options"]
     assert_includes dsl["generate_table_options"], "per_page"
+  end
+
+  test "describe_dsl lists the themes and their slots" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+
+    assert_includes dsl["table_settings"], "theme"
+    assert_equal %w[default compact comfortable], dsl["themes"]
+    assert_equal Infotable::Themes::SLOTS.map(&:to_s), dsl["theme_slots"]
+  end
+
+  test "table_options asks for a theme and generate_table writes it" do
+    question = payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].find { _1["param"] == "theme" }
+    assert_equal "default", question["default"]
+    assert_equal %w[default compact comfortable], question["choices"]
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Post", theme: "comfortable"))["code"]
+    assert_match(/^  theme :comfortable$/, code)
   end
 
   test "table_options proposes defaults from the model" do

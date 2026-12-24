@@ -1,0 +1,154 @@
+module Infotable
+  # The look of a table: a name and one String of Tailwind classes per slot (see Themes::SLOTS).
+  # Built-in and registered themes are complete; `merge` replaces some slots and keeps the rest.
+  Theme = Data.define(:name, :classes) do
+    def initialize(name:, classes:)
+      Themes.check_slots!(classes, complete: true)
+      super(name: name.to_sym, classes: classes.transform_values { -_1 }.freeze)
+    end
+
+    def [](slot)
+      classes.fetch(slot)
+    end
+
+    def merge(slot_overrides)
+      slot_overrides.empty? ? self : with(classes: classes.merge(slot_overrides))
+    end
+  end
+
+  # Built-in themes, the registry lookup and the slot set. This file is scanned by Tailwind
+  # (app/assets/tailwind/infotable/engine.css), so every class here ends up in the host's CSS;
+  # classes of a theme you register yourself must appear in your own sources.
+  module Themes
+    # Every element a theme styles. Layout classes (sticky headers, flex, widths) stay in the views.
+    SLOTS = %i[
+      container header_bar title subtitle search button
+      table thead th th_bg header_padding
+      row td cell_padding text_size pinned_cell
+      pagination pagination_text pagination_select page_link page_current page_nav page_nav_disabled
+    ].freeze
+
+    # `row_size` on a table replaces these slots of its theme
+    ROW_SIZES = {
+      slim: { header_padding: "px-2 py-1", cell_padding: "px-2 py-1", text_size: "text-xs" },
+      mid: { header_padding: "px-4 py-2", cell_padding: "px-4 py-2.5", text_size: "text-sm" },
+      default: { header_padding: "px-6 py-3.5", cell_padding: "px-6 py-4", text_size: "text-sm" }
+    }.freeze
+
+    def self.check_slots!(slots, complete: false)
+      unknown = slots.keys - SLOTS
+      raise ArgumentError, "Unknown theme slot(s) #{unknown.map(&:inspect).join(', ')}. Slots: #{SLOTS.join(', ')}" if unknown.any?
+
+      missing = complete ? SLOTS - slots.keys : []
+      raise ArgumentError, "Theme is missing slot(s) #{missing.map(&:inspect).join(', ')}" if missing.any?
+
+      not_strings = slots.reject { |_, value| value.is_a?(String) }.keys
+      raise ArgumentError, "Theme slot(s) #{not_strings.map(&:inspect).join(', ')} take a String of CSS classes" if not_strings.any?
+    end
+
+    BUILT_IN = {
+      # The look InfoTable always had
+      default: Theme.new(name: :default, classes: {
+        container: "bg-white rounded-xl shadow-sm border border-gray-200",
+        header_bar: "px-4 sm:px-6 py-4 border-b border-gray-200 bg-gray-50",
+        title: "text-xl font-semibold text-gray-900",
+        subtitle: "mt-1 text-sm text-gray-500",
+        search: "px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500",
+        button: "px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors",
+        table: "divide-y divide-gray-200",
+        thead: "bg-gray-50 border-b-2 border-gray-200",
+        th: "text-xs font-medium tracking-wide text-gray-500",
+        th_bg: "bg-gray-50",
+        header_padding: "px-6 py-3.5",
+        row: "border-t border-gray-100 first:border-t-0 hover:bg-gray-50 transition-colors duration-150",
+        td: "text-gray-700",
+        cell_padding: "px-6 py-4",
+        text_size: "text-sm",
+        pinned_cell: "!bg-white group-hover:!bg-gray-50",
+        pagination: "border-t border-gray-200 bg-white px-4 sm:px-6 py-4",
+        pagination_text: "text-sm text-gray-700",
+        pagination_select: "text-sm text-gray-700 border border-gray-300 rounded-lg px-2 py-1 bg-white hover:border-gray-400 transition-colors",
+        page_link: "w-10 h-10 text-sm font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 hover:border-gray-400 transition-all",
+        page_current: "w-10 h-10 text-sm font-semibold rounded-lg bg-gray-200 text-gray-600 border border-gray-300",
+        page_nav: "px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all",
+        page_nav_disabled: "px-3 py-2 text-sm font-medium text-gray-400 bg-gray-100 border border-gray-200 rounded-lg"
+      }),
+
+      # Dense data grid: small text, tight cells, hairline rules, small uppercase header, no shadow
+      compact: Theme.new(name: :compact, classes: {
+        container: "bg-white rounded-lg border border-gray-300",
+        header_bar: "px-3 py-2 border-b border-gray-200 bg-white",
+        title: "text-sm font-semibold text-gray-900",
+        subtitle: "text-xs text-gray-500",
+        search: "px-2.5 py-1 border border-gray-300 rounded-md text-xs text-gray-700 bg-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500",
+        button: "px-2.5 py-1 border border-gray-300 rounded-md text-xs font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-colors",
+        table: "divide-y divide-gray-300",
+        thead: "bg-gray-50 text-xs/4",
+        th: "text-[11px]/4 font-semibold uppercase tracking-wider text-gray-500",
+        th_bg: "bg-gray-50",
+        header_padding: "px-3 py-1.5",
+        row: "border-t border-gray-200 first:border-t-0 hover:bg-gray-50 text-xs/4",
+        td: "text-gray-800 tabular-nums",
+        cell_padding: "px-3 py-1",
+        text_size: "text-xs/4",
+        pinned_cell: "!bg-white group-hover:!bg-gray-50",
+        pagination: "border-t border-gray-200 bg-white px-3 py-1.5",
+        pagination_text: "text-xs text-gray-600",
+        pagination_select: "text-xs text-gray-700 border border-gray-300 rounded-md px-1.5 py-0.5 bg-white hover:border-gray-400",
+        page_link: "min-w-7 h-7 px-1.5 text-xs font-medium rounded-md text-gray-700 bg-white border border-gray-300 hover:bg-gray-50",
+        page_current: "min-w-7 h-7 px-1.5 text-xs font-semibold rounded-md bg-gray-800 text-white border border-gray-800",
+        page_nav: "h-7 px-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50",
+        page_nav_disabled: "h-7 px-2 text-xs font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-md"
+      }),
+
+      # Readability first: larger text and line height, roomy cells, zebra rows instead of rules,
+      # a white header with dark labels. The stripe uses :where() so a `row_class` background wins.
+      comfortable: Theme.new(name: :comfortable, classes: {
+        container: "bg-white rounded-xl shadow-sm border border-gray-200",
+        header_bar: "px-5 py-5 border-b border-gray-200 bg-white",
+        title: "text-2xl font-semibold tracking-tight text-gray-900",
+        subtitle: "mt-1.5 text-base text-gray-600",
+        search: "px-4 py-2.5 border border-gray-300 rounded-lg text-base text-gray-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500",
+        button: "px-4 py-2.5 border border-gray-300 rounded-lg text-base font-medium text-gray-800 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors",
+        table: "",
+        thead: "bg-white border-b-2 border-gray-300",
+        th: "text-sm font-semibold text-gray-900",
+        th_bg: "bg-white",
+        header_padding: "px-5 py-4",
+        row: "[:where(&:nth-child(even))]:bg-gray-50 hover:bg-indigo-50 transition-colors duration-150 text-base/7",
+        td: "text-gray-800",
+        cell_padding: "px-5 py-4",
+        text_size: "text-base/7",
+        pinned_cell: "!bg-white group-even:!bg-gray-50 group-hover:!bg-indigo-50",
+        pagination: "border-t border-gray-200 bg-white px-5 py-5",
+        pagination_text: "text-base text-gray-700",
+        pagination_select: "text-base text-gray-800 border border-gray-300 rounded-lg px-3 py-1.5 bg-white hover:border-gray-400 transition-colors",
+        page_link: "min-w-11 h-11 px-3 text-base font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 hover:border-gray-400 transition-all",
+        page_current: "min-w-11 h-11 px-3 text-base font-semibold rounded-lg bg-indigo-600 text-white border border-indigo-600",
+        page_nav: "h-11 px-4 text-base font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all",
+        page_nav_disabled: "h-11 px-4 text-base font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg"
+      })
+    }.freeze
+
+    def self.built_in
+      BUILT_IN
+    end
+
+    # A registered or built-in theme by name (Symbol or String)
+    def self.fetch(name)
+      key = name.to_s.to_sym
+      Infotable.configuration.themes[key] || BUILT_IN[key] ||
+        raise(ArgumentError, "Unknown InfoTable theme #{name.inspect}. Themes: #{names.join(', ')}")
+    end
+
+    def self.names
+      (BUILT_IN.keys + Infotable.configuration.themes.keys).uniq
+    end
+
+    # A new theme: `base` with some slots replaced. Same as `config.register_theme`.
+    #   Infotable::Themes.register :brand, base: :compact, th: "text-xs font-bold uppercase text-brand-700"
+    def self.register(name, base: :default, **slot_overrides)
+      Infotable.configuration.register_theme(name, base: base, **slot_overrides)
+    end
+  end
+end
