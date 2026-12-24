@@ -38,6 +38,7 @@ export default class extends Controller {
 
     // Update export link with current visible columns
     this.updateExportLink()
+    this.observeRows()
 
     // Fill the search box and the filter drawer from the page URL (the server already loaded the frame with it)
     if (this.urlStateValue) this.applyUrlStateToControls()
@@ -60,6 +61,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.rowObserver?.disconnect()
     this.element.removeEventListener("turbo:frame-load", this.boundApplyOrderAndVisibility)
     document.removeEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.removeEventListener("infotable:apply-columns", this.boundApplyColumns)
@@ -94,6 +96,27 @@ export default class extends Controller {
     this.applyColumnVisibility()
     this.applyColumnWidths()
     this.applyColumnPinning()
+    this.observeRows()
+  }
+
+  // Rows added to a laid-out table (infinite scroll appends a page, a stream replaces a row) get
+  // the column order, visibility, widths and pins of the rows already there. Only the new rows
+  // are touched, so a long scrolled list does not get slower with every page.
+  observeRows() {
+    const tbody = this.columnTable()?.tBodies[0]
+    this.rowObserver ??= new MutationObserver(records => {
+      const rows = records.flatMap(record => Array.from(record.addedNodes)).filter(node => node.nodeName === "TR")
+      if (rows.length > 0) this.applyColumnLayout(rows)
+    })
+    this.rowObserver.disconnect()
+    if (tbody) this.rowObserver.observe(tbody, { childList: true })
+  }
+
+  applyColumnLayout(rows) {
+    this.applyColumnOrder(null, rows)
+    this.applyColumnVisibility(rows)
+    this.applyColumnWidths(rows)
+    this.applyColumnPinning(rows)
   }
 
   // Handle turbo frame load
@@ -504,8 +527,9 @@ export default class extends Controller {
     this.applyColumnPinning()
   }
 
-  // Apply column order: the given one, else the one in localStorage
-  applyColumnOrder(explicitOrder = null) {
+  // Apply column order: the given one, else the one in localStorage. With `onlyRows`, the header
+  // is already in order and only those rows are arranged.
+  applyColumnOrder(explicitOrder = null, onlyRows = null) {
     const tableName = this.nameValue
     const orderKey = `infotable_column_order_${tableName}`
 
@@ -550,15 +574,17 @@ export default class extends Controller {
       })
 
       // Reorder headers
-      storedOrder.forEach(columnName => {
-        const header = headerMap.get(columnName)
-        if (header) {
-          headerRow.appendChild(header)
-        }
-      })
+      if (!onlyRows) {
+        storedOrder.forEach(columnName => {
+          const header = headerMap.get(columnName)
+          if (header) {
+            headerRow.appendChild(header)
+          }
+        })
+      }
 
       // Reorder cells in each row
-      const rows = table.querySelectorAll("tbody tr")
+      const rows = onlyRows || table.querySelectorAll("tbody tr")
       rows.forEach(row => {
         const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
         const cellMap = new Map()
@@ -619,8 +645,8 @@ export default class extends Controller {
     localStorage.removeItem(key)
   }
 
-  // Apply column visibility from localStorage or use defaults
-  applyColumnVisibility() {
+  // Apply column visibility from localStorage or use defaults (to `onlyRows` alone when given)
+  applyColumnVisibility(onlyRows = null) {
     const tableName = this.nameValue
     const key = `infotable_columns_${tableName}`
 
@@ -660,11 +686,12 @@ export default class extends Controller {
         const saved = visibility && Object.prototype.hasOwnProperty.call(visibility, columnName)
         const shouldShow = saved ? visibility[columnName] : header.dataset.defaultVisible === "true"
         shown.set(columnName, shouldShow)
-        header.style.display = shouldShow ? "" : "none"
+        if (!onlyRows) header.style.display = shouldShow ? "" : "none"
       })
 
       // One pass over the cells: hide/show each by its column
-      table.querySelectorAll("tbody td[data-column-name]").forEach(cell => {
+      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name]")
+      cells.forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
     } catch (e) {
@@ -672,7 +699,7 @@ export default class extends Controller {
     }
 
     // Update export link after applying visibility
-    this.updateExportLink()
+    if (!onlyRows) this.updateExportLink()
   }
 
   // Update export link with current visible columns and filters
@@ -838,10 +865,13 @@ export default class extends Controller {
     return this.element.querySelector("table") || document.getElementById(`${this.nameValue}_content`)?.querySelector("table")
   }
 
-  // Writes one column's width to its header and cells. null restores the width the table was rendered with.
-  setColumnWidth(table, columnName, width) {
+  // Writes one column's width to its header and cells (to the cells of `onlyRows` alone when given).
+  // null restores the width the table was rendered with.
+  setColumnWidth(table, columnName, width, onlyRows = null) {
     const escaped = CSS.escape(columnName)
-    const cells = table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
+    const cells = onlyRows
+      ? onlyRows.map(row => row.querySelector(`td[data-column-name="${escaped}"]`)).filter(Boolean)
+      : table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
 
     cells.forEach(cell => {
       // Remember how the server rendered the cell (action columns have width/min-width but no max-width)
@@ -861,16 +891,16 @@ export default class extends Controller {
     })
   }
 
-  applyColumnWidths() {
+  applyColumnWidths(onlyRows = null) {
     const table = this.columnTable()
     if (!table) return
 
     const widths = this.loadColumnWidths()
     Object.entries(widths).forEach(([name, width]) => {
-      if (Number.isFinite(width)) this.setColumnWidth(table, name, width)
+      if (Number.isFinite(width)) this.setColumnWidth(table, name, width, onlyRows)
     })
 
-    if (this.resizableValue) this.addResizeHandles(table)
+    if (this.resizableValue && !onlyRows) this.addResizeHandles(table)
   }
 
   addResizeHandles(table) {
@@ -968,7 +998,8 @@ export default class extends Controller {
     header.insertAdjacentHTML("afterbegin", `<svg data-pin-icon aria-hidden="true" class="inline-block w-3 h-3 mr-1 -mt-0.5 text-indigo-500 ${tilt}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`)
   }
 
-  applyColumnPinning() {
+  // With `onlyRows`, the header is already pinned: only those rows get the sticky cells
+  applyColumnPinning(onlyRows = null) {
     const tableName = this.nameValue
     const pinnedKey = `infotable_column_pinned_${tableName}`
 
@@ -1003,7 +1034,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = table.querySelectorAll("tbody tr")
+      const rows = onlyRows || table.querySelectorAll("tbody tr")
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)
@@ -1037,7 +1068,7 @@ export default class extends Controller {
       let rightOffset = 0
 
       // First pass: reset all columns
-      headers.forEach(header => {
+      if (!onlyRows) headers.forEach(header => {
         header.style.position = ''
         header.style.top = ''
         header.style.left = ''
@@ -1100,6 +1131,13 @@ export default class extends Controller {
         const columnName = header.dataset.columnName
         const pinned = pinnedData[columnName]
 
+        // Rows added later go where their header already sits: measuring widths would make the
+        // browser lay out the whole (possibly very long) table
+        if (onlyRows) {
+          leftOffset = parseFloat(header.style.left) || 0
+          rightOffset = parseFloat(header.style.right) || 0
+        }
+
         if (pinned === 'left') {
           // Get existing inline styles
           const existingStyles = header.getAttribute('style') || ''
@@ -1117,9 +1155,11 @@ export default class extends Controller {
           `.replace(/\s+/g, ' ').trim()
 
           // Set all styles at once via setAttribute (most aggressive method)
-          header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-left', '!bg-gray-50')
-          this.addPinIcon(header, 'left')
+          if (!onlyRows) {
+            header.setAttribute('style', newStyles)
+            header.classList.add('infotable-pinned-left', '!bg-gray-50')
+            this.addPinIcon(header, 'left')
+          }
 
 
           // Apply to cells in all rows
@@ -1146,7 +1186,7 @@ export default class extends Controller {
             }
           })
 
-          leftOffset += header.offsetWidth
+          if (!onlyRows) leftOffset += header.offsetWidth
         } else if (pinned === 'right') {
           // Get existing inline styles
           const existingStyles = header.getAttribute('style') || ''
@@ -1163,9 +1203,11 @@ export default class extends Controller {
             ${existingStyles}
           `.replace(/\s+/g, ' ').trim()
 
-          header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-right', '!bg-gray-50')
-          this.addPinIcon(header, 'right')
+          if (!onlyRows) {
+            header.setAttribute('style', newStyles)
+            header.classList.add('infotable-pinned-right', '!bg-gray-50')
+            this.addPinIcon(header, 'right')
+          }
 
 
           // Apply to cells in all rows
@@ -1192,7 +1234,7 @@ export default class extends Controller {
             }
           })
 
-          rightOffset += header.offsetWidth
+          if (!onlyRows) rightOffset += header.offsetWidth
         }
       })
     } catch (e) {

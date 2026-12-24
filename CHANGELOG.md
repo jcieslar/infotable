@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Rows loaded by infinite scroll (every page after the first) get the user's column layout: hidden columns (including `visible: false` ones) stay hidden, moved columns stay moved, resized widths and pinned (sticky) columns apply. They were rendered in the server's layout, so their cells did not line up with the header. Any row inserted into a loaded table, for example by a Turbo Stream, gets the layout too.
+
 ## 1.7.1
 
 ### Fixed

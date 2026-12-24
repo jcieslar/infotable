@@ -19,6 +19,47 @@ class InfiniteScrollSystemTest < ApplicationSystemTestCase
     end
   end
 
+  # Visible column names of the header and of one body row, in on-screen order
+  def visible_columns(selector)
+    page.evaluate_script(<<~JS)
+      Array.from(document.querySelectorAll(#{selector.to_json}))
+        .filter(cell => getComputedStyle(cell).display !== "none").map(cell => cell.dataset.columnName)
+    JS
+  end
+
+  def last_row_cells = "turbo-frame#posts_table_content tbody tr:last-child td[data-column-name]"
+  def header_cells = "turbo-frame#posts_table_content thead th[data-column-name]"
+
+  def cell_style(name, property)
+    page.evaluate_script("getComputedStyle(document.querySelector('#{last_row_cells}[data-column-name=\"#{name}\"]')).#{property}")
+  end
+
+  test "rows loaded by scrolling hide the hidden-by-default columns and keep the pinned ones sticky" do
+    scroll_until_rows(60)
+
+    assert_not_includes visible_columns(header_cells), "created_at"
+    assert_equal visible_columns(header_cells), visible_columns(last_row_cells)
+    assert_equal "sticky", cell_style("id", "position")
+    assert_equal "sticky", cell_style("actions", "position")
+  end
+
+  test "rows loaded by scrolling follow the user's column order, visibility and widths" do
+    order = page.evaluate_script("Array.from(document.querySelectorAll('#{header_cells}')).map(th => th.dataset.columnName)")
+    order[1], order[2] = order[2], order[1]
+    page.execute_script(<<~JS)
+      localStorage.setItem("infotable_column_order_posts_table", JSON.stringify(#{order.to_json}))
+      localStorage.setItem("infotable_columns_posts_table", JSON.stringify({ views_count: false }))
+      localStorage.setItem("infotable_column_widths_posts_table", JSON.stringify({ title: 240 }))
+    JS
+    visit "/posts"
+    wait_for_table("posts_table")
+    scroll_until_rows(60)
+
+    assert_not_includes visible_columns(header_cells), "views_count"
+    assert_equal visible_columns(header_cells), visible_columns(last_row_cells)
+    assert_equal "240px", cell_style("title", "width")
+  end
+
   test "scrolling loads the next page" do
     assert_equal 50, table_rows("posts_table")
     scroll_until_rows(60)
