@@ -8,11 +8,15 @@ module Infotable
 
   # Autoload core components
   autoload :Base, "infotable/base"
+  autoload :Batches, "infotable/batches"
   autoload :FilterProcessor, "infotable/filter_processor"
   autoload :BatchActions, "infotable/batch_actions"
+  autoload :Editor, "infotable/editor"
   autoload :SearchProcessor, "infotable/search_processor"
   autoload :Sql, "infotable/sql"
   autoload :TableResolver, "infotable/table_resolver"
+  autoload :Theme, "infotable/themes"
+  autoload :Themes, "infotable/themes"
 
   # Formatters
   module Formatters
@@ -53,13 +57,23 @@ module Infotable
     Engine.root
   end
 
-  # Returns paths that should be scanned by Tailwind CSS
-  # For use with Node-based Tailwind (tailwind.config.js)
+  # Globs of the gem's files with Tailwind classes, for a Tailwind setup that lists its sources
+  # itself (`@source` lines, a JS config's `content`). app/assets/tailwind/infotable/engine.css
+  # lists the same files for tailwindcss-rails and tailwind_sources_css.
   def self.tailwind_content_paths
     [
       root.join("app/views/infotable/**/*.{erb,html,rb}").to_s,
+      root.join("app/helpers/infotable/**/*.rb").to_s,
       root.join("lib/infotable/formatters/**/*.rb").to_s,
+      root.join("lib/infotable/themes.rb").to_s,
       root.join("app/assets/javascripts/infotable/**/*.js").to_s
     ]
+  end
+
+  # app/assets/builds/tailwind/infotable.css as tailwindcss-rails (4.3+) writes it on every build:
+  # an @import of the gem's engine.css. A Tailwind build without tailwindcss-rails (Tailwind from
+  # npm, cssbundling-rails) writes it with `bin/rails infotable:tailwind_sources`.
+  def self.tailwind_sources_css
+    %(/* Written by `bin/rails infotable:tailwind_sources`: the infotable gem's Tailwind sources */\n@import "#{root.join("app/assets/tailwind/infotable/engine.css")}";\n)
   end
 end

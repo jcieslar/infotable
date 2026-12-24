@@ -4,6 +4,12 @@ class ProductsTable < Infotable::Base
     Product.all
   end
 
+  # Scope tabs; the default one is preselected and stays out of the URL
+  scope :all, label: "All products"
+  scope :in_stock, label: "In stock", default: true do |query| query.where("stock_quantity > 0") end
+  scope :out_of_stock, label: "Out of stock" do |query| query.where(stock_quantity: 0) end
+  scope :featured do |query| query.where(featured: true) end
+
   # String columns
   column :id,
     label: "ID",
@@ -18,6 +24,7 @@ class ProductsTable < Infotable::Base
     searchable: true,
     filterable: true,
     filter_type: :text,
+    aggregate: :count,
     visible: true
 
   column :sku,
@@ -78,6 +85,7 @@ class ProductsTable < Infotable::Base
     sortable: true,
     filterable: true,
     filter_type: :number,
+    aggregate: :avg,
     visible: true,
     formatter: :currency,
     formatter_options: { precision: 2 }
@@ -88,6 +96,7 @@ class ProductsTable < Infotable::Base
     sortable: true,
     filterable: true,
     filter_type: :number,
+    aggregate: :sum,
     visible: true,
     formatter: :currency,
     formatter_options: { precision: 2 }

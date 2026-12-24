@@ -1,0 +1,16 @@
+<%# Scope tabs (`scope`): each loads the frame with ?scope=name from page 1, keeping search, filters and sort %>
+<% default_scope = @table_class.scope_for(nil) %>
+<nav aria-label="<%= t('infotable.scopes.label') %>" class="flex overflow-x-auto <%= theme[:scope_bar] %>">
+  <% @table_class.scopes.each do |scope| %>
+    <% current = scope == @scope %>
+    <%= link_to infotable_table_data_path(table_url_params(scope: (scope.name unless scope == default_scope), page: 1)),
+                class: "group inline-flex items-center gap-2 whitespace-nowrap #{current ? theme[:scope_tab_active] : theme[:scope_tab]}",
+                aria: { current: ("true" if current) },
+                data: { turbo_frame: "#{params[:table_name]}_content", scope: scope.name } do %>
+      <span><%= scope.label %></span>
+      <% if @scope_counts %>
+        <span class="<%= theme[:scope_count] %>"><%= number_with_delimiter(@scope_counts[scope.name]) %></span>
+      <% end %>
+    <% end %>
+  <% end %>
+</nav>

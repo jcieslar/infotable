@@ -4,6 +4,12 @@ class UsersTable < Infotable::Base
     User.all
   end
 
+  # Tabs above the rows, with row counts under the current search and filters
+  scope :all, label: "All users"
+  scope :active do |query| query.where(status: "active") end
+  scope :inactive do |query| query.where(status: "inactive") end
+  scope :pending do |query| query.where(status: "pending") end
+
   # Column definitions
   column :id,
     label: "ID",

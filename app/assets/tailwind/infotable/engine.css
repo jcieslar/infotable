@@ -1,5 +1,7 @@
 /* Picked up by tailwindcss-rails (app/assets/tailwind/<engine>/engine.css): the host app
    imports it with `@import "../builds/tailwind/infotable";` so Tailwind scans these files. */
 @source "../../../views/infotable";
+@source "../../../helpers/infotable";
 @source "../../../../lib/infotable/formatters";
+@source "../../../../lib/infotable/themes.rb";
 @source "../../javascripts/infotable";

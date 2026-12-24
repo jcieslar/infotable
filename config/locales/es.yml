@@ -114,6 +114,34 @@ es:
       select_all_matching: "Seleccionar los %{count} resultados"
       truncated: "Solo se han seleccionado las primeras %{max} filas"
 
+    editing:
+      hint: "Pulsa Intro o F2 para editar, Esc para cancelar"
+      column: "Editar"
+      edit_row: "Editar fila"
+      title: "Editar fila"
+      save: "Guardar"
+      cancel: "Cancelar"
+      forbidden: "No puedes editar esta fila."
+      failed: "Esta fila no se puede editar ahora."
+      not_saved: "No se pudieron guardar los cambios."
+
+    aggregates:
+      sum: "Suma"
+      avg: "Media"
+      min: "Mín"
+      max: "Máx"
+      count: "Recuento"
+
+    scopes:
+      label: "Vistas"
+
+    theme_switcher:
+      label: "Densidad"
+      themes:
+        compact: "Compacto"
+        default: "Predeterminado"
+        comfortable: "Cómodo"
+
     search:
       placeholder: "Buscar..."
       label: "Buscar en la tabla"

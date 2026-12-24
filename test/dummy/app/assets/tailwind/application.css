@@ -1,11 +1,9 @@
 @import "tailwindcss";
 
+/* The gem's sources, as a host app imports them: tailwindcss-rails writes this file from the
+   engine's app/assets/tailwind/infotable/engine.css on every build */
+@import "../builds/tailwind/infotable";
+
 /* Scan the dummy app views */
 @source "../../views";
 @source "../../infotable";
-
-/* Scan the InfoTable engine views */
-@source "../../../../../app/views/infotable";
-
-/* Scan the InfoTable formatters (they contain Tailwind classes) */
-@source "../../../../../lib/infotable/formatters";

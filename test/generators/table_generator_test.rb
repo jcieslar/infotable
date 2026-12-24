@@ -71,6 +71,35 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_equal %i[id name], table.columns.map { _1[:name] }
   end
 
+  test "--theme sets the table's theme, and the default theme needs no line" do
+    run_generator %w[User --theme=compact]
+    assert_equal :compact, load_table(generated("app/infotable/users_table.rb"), "GeneratedCompactTable").table_theme.name
+
+    prepare_destination
+    run_generator %w[User --theme=default]
+    assert_no_match(/^\s+theme /, generated("app/infotable/users_table.rb"))
+  end
+
+  test "--editable marks columns editable (never the primary key) and --edit-mode sets the mode" do
+    run_generator %w[User --editable=id name age --edit-mode=both]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedEditableTable")
+
+    assert_equal %i[age name], table.editable_columns.map { _1[:name] }.sort
+    assert_equal :number, table.columns.find { _1[:name] == :age }[:editor].as
+    assert_equal :both, table.edit_mode_value
+
+    prepare_destination
+    run_generator %w[User --editable=name --edit-mode=inline]
+    assert_no_match(/edit_mode/, generated("app/infotable/users_table.rb"))
+  end
+
+  test "--aggregate adds footer totals and skips unknown functions" do
+    run_generator %w[User --aggregate=salary:sum age:avg name:median]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedTotalsTable")
+
+    assert_equal({ salary: :sum, age: :avg }, table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] })
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"
@@ -100,6 +129,34 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_match(/column :status,\n\s+type: :badge,.*filter_type: :select,\n\s+filter_options: %w\[active inactive pending\]/m, content)
   ensure
     Object.send(:remove_const, :EnumUser) if Object.const_defined?(:EnumUser)
+  end
+
+  test "--scopes=<enum> adds a tab per value, and skips a column that is not an enum" do
+    model = Class.new(ApplicationRecord) do
+      self.table_name = "users"
+      enum :status, { active: "active", inactive: "inactive", pending: "pending" }, default: "active"
+      def self.name = "ScopedEnumUser"
+    end
+    Object.const_set(:ScopedEnumUser, model)
+    run_generator %w[ScopedEnumUser --only=name status --scopes=status]
+    table = load_table(generated("app/infotable/scoped_enum_users_table.rb"), "GeneratedScopedTable")
+
+    assert_equal %i[all active inactive pending], table.scopes.map(&:name)
+    assert_equal User.where(status: "pending").to_a, table.scope_for("pending").apply(model.all, nil).map { User.find(_1.id) }
+    assert_match(/^\n  scope :all\n  scope :active do \|query\| query.where\(status: "active"\) end\n/, generated("app/infotable/scoped_enum_users_table.rb"))
+
+    prepare_destination
+    run_generator %w[ScopedEnumUser --scopes=name]
+    assert_no_match(/scope :/, generated("app/infotable/scoped_enum_users_table.rb"))
+  ensure
+    Object.send(:remove_const, :ScopedEnumUser) if Object.const_defined?(:ScopedEnumUser)
+  end
+
+  test "--theme-switcher lets users pick the density" do
+    run_generator %w[User --only=name --theme-switcher]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedSwitcherTable")
+
+    assert_equal %i[compact default comfortable], table.theme_switcher_themes
   end
 
   test "namespaced models go into a matching folder and module" do

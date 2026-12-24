@@ -101,6 +101,31 @@ class ColumnPinningTest < ApplicationSystemTestCase
     assert_selector "thead th.infotable-pinned-left", count: 1
   end
 
+  # How a column's header and first body cell stick: [position, left, box-shadow] for each
+  def stickiness(name)
+    page.evaluate_script(<<~JS)
+      ["thead th", "tbody td"].map(cell => {
+        const style = getComputedStyle(document.querySelector(`${cell}[data-column-name="#{name}"]`))
+        return [style.position, style.left, style.boxShadow]
+      })
+    JS
+  end
+
+  test "body cells stick like their header when the pins change on a loaded table" do
+    pin_columns_left "id", "category"
+    drag_column "category", before: "id" # both stay pinned, their offsets and the edge line swap
+
+    %w[category id].each do |name|
+      header, cell = stickiness(name)
+      assert_equal "sticky", cell[0]
+      assert_equal header, cell
+    end
+    assert_equal "none", stickiness("category").last[2]
+
+    drag_column "id", before: "status"
+    assert_equal "static", stickiness("id").last[0]
+  end
+
   test "dragging an unpinned column into the pinned zone pins it" do
     pin_columns_left "id", "category"
     drag_column "status", before: "category"

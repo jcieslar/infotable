@@ -1,7 +1,8 @@
-<%# The frame as the page first gets it: it loads the rows from `src`. Locals: table_name, src %>
+<%# The frame as the page first gets it: it loads the rows from `src`. Locals: table_name, src, lazy (optional) %>
 <turbo-frame id="<%= table_name %>_content"
              src="<%= src %>"
-             data-action="turbo:frame-load->infotable--table#handleFrameLoad">
+             <%= 'loading="lazy"'.html_safe if local_assigns[:lazy] %>
+             data-action="turbo:frame-load->infotable--table#handleFrameLoad turbo:frame-load->infotable--keyboard#reset">
   <%# Loading state %>
   <div class="flex items-center justify-center py-16">
     <div class="text-center">

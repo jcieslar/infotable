@@ -114,6 +114,34 @@ de:
       select_all_matching: "Alle %{count} Treffer auswählen"
       truncated: "Nur die ersten %{max} Zeilen sind ausgewählt"
 
+    editing:
+      hint: "Enter oder F2 zum Bearbeiten, Escape zum Abbrechen"
+      column: "Bearbeiten"
+      edit_row: "Zeile bearbeiten"
+      title: "Zeile bearbeiten"
+      save: "Speichern"
+      cancel: "Abbrechen"
+      forbidden: "Sie dürfen diese Zeile nicht bearbeiten."
+      failed: "Diese Zeile kann gerade nicht bearbeitet werden."
+      not_saved: "Die Änderungen konnten nicht gespeichert werden."
+
+    aggregates:
+      sum: "Summe"
+      avg: "Ø"
+      min: "Min"
+      max: "Max"
+      count: "Anzahl"
+
+    scopes:
+      label: "Ansichten"
+
+    theme_switcher:
+      label: "Dichte"
+      themes:
+        compact: "Kompakt"
+        default: "Standard"
+        comfortable: "Komfortabel"
+
     search:
       placeholder: "Suchen..."
       label: "Tabelle durchsuchen"

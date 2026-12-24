@@ -10,4 +10,6 @@ Rails.application.routes.draw do
     collection { match :batch, via: [ :get, :post, :patch, :delete ] }
   end
   resources :comments, only: [ :index ]
+  resources :themes, only: [ :index ]
+  resources :editing, only: [ :index ]
 end

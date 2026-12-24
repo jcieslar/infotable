@@ -267,7 +267,7 @@ export default class extends Controller {
     // Keep search and sort from the current frame URL
     if (tableFrame?.src) {
       const current = new URL(tableFrame.src, window.location.href).searchParams
-      for (const key of ["search", "per_page", "sort", "sort_column", "sort_direction"]) {
+      for (const key of ["search", "per_page", "sort", "sort_column", "sort_direction", "scope", "theme"]) {
         if (current.has(key) && !params.has(key)) params.set(key, current.get(key))
       }
     }

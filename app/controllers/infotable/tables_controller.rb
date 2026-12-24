@@ -1,20 +1,19 @@
 module Infotable
   class TablesController < ApplicationController
     include Pagy::Method
-
-    before_action :load_table_class
-    before_action :authorize_table
+    include TableLoading
 
     # A value PostgreSQL cannot represent (e.g. an id filter of 10**40) is a bad request, not a crash
     rescue_from ActiveRecord::RangeError do
       render plain: "Parameter out of range", status: :bad_request
     end
     before_action :set_params
+    helper_method :footer_totals
 
     def show
       respond_to do |format|
         format.html {
-          process_table_request
+          process_table_request(frame: true)
           render_table_frame
         }
         format.turbo_stream {
@@ -30,7 +29,7 @@ module Infotable
     end
 
     def data
-      process_table_request
+      process_table_request(frame: !request.format.turbo_stream?)
 
       respond_to do |format|
         format.html {
@@ -74,6 +73,15 @@ module Infotable
       end
     end
 
+    # The footer of the `aggregate:` columns for the current filters and search, as a Turbo Stream
+    # (the editor reloads it after a save)
+    def footer
+      return head :not_found if @table_class.aggregate_columns.empty?
+
+      @footer_totals = @table_class.aggregate_values(build_query)
+      render turbo_stream: turbo_stream.replace("#{params[:table_name]}_tfoot", partial: "infotable/tables/table_footer")
+    end
+
     # Ids of every row matching the current filters and search, for "select all matching".
     # Same authorization and query as the table; capped by Infotable.configuration.max_select_all.
     def ids
@@ -112,32 +120,17 @@ module Infotable
         header_row = visible_columns.map { |col| col[:label] }
         y << CSV.generate_line(header_row)
 
-        # Write data rows using find_each for memory efficiency
-        # Batched with OFFSET so the requested ORDER BY is kept (find_each ignores it)
-        offset = 0
-        loop do
-          batch = @query.limit(EXPORT_BATCH_SIZE).offset(offset).to_a
-          batch.each do |record|
-            row = visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) }
-            y << CSV.generate_line(row)
+        # Batches from one run of the query, in its ORDER BY (find_each would ignore the order).
+        # One CSV writer and one chunk per batch: CSV.generate_line builds a writer for every line.
+        Infotable::Batches.each(@query, of: EXPORT_BATCH_SIZE) do |batch|
+          y << CSV.generate do |csv|
+            batch.each { |record| csv << visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) } }
           end
-          break if batch.size < EXPORT_BATCH_SIZE
-          offset += EXPORT_BATCH_SIZE
         end
       end
     end
 
     private
-
-    def load_table_class
-      @table_class = Infotable::TableResolver.resolve(params[:table_name])
-    rescue Infotable::TableResolver::NotFound => e
-      render plain: e.message, status: :not_found
-    end
-
-    def authorize_table
-      head :forbidden unless @table_class.authorized?(self)
-    end
 
     def set_params
       @page = params[:page].to_s.to_i.clamp(1, MAX_PAGE)
@@ -147,30 +140,47 @@ module Infotable
       @sort_direction = @sorts.first ? @sorts.first.last : normalize_sort_direction(scalar_param(:sort_direction))
       @filters = params[:filters].respond_to?(:to_unsafe_h) ? params[:filters] : {}
       @search = scalar_param(:search).to_s.strip.presence
+      @scope = @table_class.scope_for(scalar_param(:scope))
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
-    def process_table_request
+    # frame: the whole frame is rendered, with its footer totals and scope tab counts
+    def process_table_request(frame: false)
       @query = build_query
-
-      # Apply pagination
+      start_frame_queries if frame
       @pagy, @records = paginate(@page)
     rescue Pagy::RangeError # page past the end: show the first page
       @page_out_of_range = true
       @pagy, @records = paginate(1)
     end
 
-    def paginate(page)
-      if @table_class.countless?
-        pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
-      else
-        pagy(:offset, @query, limit: @per_page, page: page, raise_range_error: true)
-      end
+    # With an async query executor (config.active_record.async_query_executor) the footer totals and
+    # the other tabs' counts start before the page's own queries and run on other connections
+    # meanwhile. Without one, and inside a transaction (Active Record runs no async query there),
+    # they run after the page, one by one.
+    def start_frame_queries
+      return unless ActiveRecord.async_query_executor
+      return if @query.model.connection.current_transaction.joinable?
+
+      @pending_aggregates = @table_class.aggregate_values(@query, async: true) if @table_class.aggregate_columns.any?
+      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, scope_count(_1, async: true) ] } if scope_counts?
     end
 
-    # Base query + filters + sorting, shared by show/data and export
-    def build_query
+    # The page's rows come back loaded: `@records.any?` in the view would otherwise be a query of its own
+    def paginate(page)
+      pagy, records =
+        if @table_class.countless?
+          pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
+        else
+          pagy(:offset, @query, count: count_rows(@query), limit: @per_page, page: page, raise_range_error: true)
+        end
+      [ pagy, records.to_a ]
+    end
+
+    # Base query + scope + filters + search + sorting, shared by show/data, ids, footer and export
+    def build_query(scope = @scope)
       query = @table_class.base_query(self)
+      query = scope.apply(query, self) if scope
 
       if @filters.present?
         query = Infotable::FilterProcessor.new(query, @table_class, @filters).apply
@@ -184,14 +194,14 @@ module Infotable
       @table_class.preloads.any? ? query.preload(*@table_class.preloads) : query
     end
 
+    # The table's sort comes first; the query's own ORDER BY (it may have picked the rows of a
+    # LIMIT, see Base.rows_of) then breaks ties
     def apply_sorting(query)
       sorts = @sorts.presence || default_sorts
       return query if sorts.empty?
 
-      query = sorts.reduce(query) do |relation, (column, direction)|
-        relation.order(Arel.sql("#{get_sort_expression(column, relation)} #{direction}"))
-      end
-      add_sort_tiebreaker(query, sorts.map(&:first))
+      orders = sorts.map { |column, direction| Arel.sql("#{get_sort_expression(column, query)} #{direction}") }
+      add_sort_tiebreaker(query.reorder(*orders, *query.order_values), sorts.map(&:first))
     end
 
     def default_sorts
@@ -258,7 +268,42 @@ module Infotable
     end
 
     def render_table_frame
+      @scope_counts = scope_counts if scope_counts?
       render "infotable/tables/show"
+    end
+
+    # The footer's totals (nil: no footer). The view reads them after the rows, so totals started
+    # by start_frame_queries have had the page's queries and the rows' rendering to finish.
+    def footer_totals
+      return @footer_totals if defined?(@footer_totals)
+
+      @footer_totals = if @records.any? && @table_class.aggregate_columns.any?
+        @pending_aggregates ? @pending_aggregates.value : @table_class.aggregate_values(@query)
+      end
+    end
+
+    def scope_counts?
+      @table_class.scopes.any? && @table_class.scope_counts?
+    end
+
+    # Rows in each scope tab under the current filters and search; the current scope's is the page total
+    def scope_counts
+      @table_class.scopes.to_h do |scope|
+        next [ scope.name, @pagy.count ] if scope == @scope
+
+        [ scope.name, @pending_counts ? @pending_counts[scope.name].value : scope_count(scope) ]
+      end
+    end
+
+    def scope_count(scope, async: false)
+      count_rows(build_query(scope), async: async)
+    end
+
+    # Without the ORDER BY, which a grouped count would keep while it may name a select alias the
+    # count does not select (`order("posts_n DESC")`). A grouped query counts its groups.
+    def count_rows(query, async: false)
+      query = query.unscope(:order)
+      (async ? query.async_count(:all) : query.count(:all)).then { _1.is_a?(Hash) ? _1.size : _1 }
     end
 
     # Normalize sort direction to always be a string ('asc' or 'desc')

@@ -21,6 +21,10 @@ export default class extends Controller {
     this.selected = new Set()
     this.selectionScope = null
     this.totalCount = null
+    // Loaded row checkboxes and how many are ticked, counted as they come and go, so the header
+    // checkbox does not scan every loaded row each time infinite scroll appends a page
+    this.rowBoxCount = 0
+    this.checkedRowBoxCount = 0
   }
 
   connect() {
@@ -40,6 +44,7 @@ export default class extends Controller {
 
     // Update export link with current visible columns
     this.updateExportLink()
+    this.observeRows()
 
     // Fill the search box and the filter drawer from the page URL (the server already loaded the frame with it)
     if (this.urlStateValue) this.applyUrlStateToControls()
@@ -72,6 +77,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.rowObserver?.disconnect()
     this.element.removeEventListener("turbo:frame-load", this.boundApplyOrderAndVisibility)
     document.removeEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.removeEventListener("infotable:apply-columns", this.boundApplyColumns)
@@ -106,6 +112,34 @@ export default class extends Controller {
     this.applyColumnVisibility()
     this.applyColumnWidths()
     this.applyColumnPinning()
+    this.observeRows()
+  }
+
+  // Rows added to a laid-out table (infinite scroll appends a page, a stream replaces a row or the
+  // footer) get the column order, visibility, widths and pins of the rows already there. Only the
+  // new rows are touched, so a long scrolled list does not get slower with every page.
+  observeRows() {
+    const table = this.columnTable()
+    this.rowObserver ??= new MutationObserver(records => this.layOutAddedRows(records))
+    this.rowObserver.disconnect()
+    if (!table) return
+    this.rowObserver.observe(table, { childList: true }) // a replaced <tfoot>
+    if (table.tBodies[0]) this.rowObserver.observe(table.tBodies[0], { childList: true })
+  }
+
+  // The observer's work, also called by code that needs a row it just inserted laid out now (the
+  // editor, before it focuses the saved row): taking the pending records lays each row out once
+  layOutAddedRows(records = this.rowObserver?.takeRecords() || []) {
+    const rows = records.flatMap(record => Array.from(record.addedNodes))
+      .flatMap(node => node.nodeName === "TR" ? [node] : node.nodeName === "TFOOT" ? Array.from(node.rows) : [])
+    if (rows.length > 0) this.applyColumnLayout(rows)
+  }
+
+  applyColumnLayout(rows) {
+    this.applyColumnOrder(null, rows)
+    this.applyColumnVisibility(rows)
+    this.applyColumnWidths(rows)
+    this.applyColumnPinning(rows)
   }
 
   // Handle turbo frame load
@@ -182,7 +216,7 @@ export default class extends Controller {
 
     const framePath = new URL(frame.src, window.location.href)
     for (const [key, value] of framePath.searchParams) {
-      if (value === "" || key === "format" || key === "table_name") continue
+      if (value === "" || key === "format" || key === "table_name" || key === "theme") continue
       if (key === "page" && value === "1") continue
       next.searchParams.append(this.toUrlKey(key), value)
     }
@@ -263,6 +297,7 @@ export default class extends Controller {
     params.delete("page")
     params.delete("per_page")
     params.delete("format")
+    params.delete("theme")
     params.sort()
     const scope = params.toString()
 
@@ -273,6 +308,14 @@ export default class extends Controller {
   // Fires for rows added later (next page, infinite scroll) so they pick up the selection
   rowCheckboxTargetConnected(checkbox) {
     checkbox.checked = this.selected.has(checkbox.value)
+    this.rowBoxCount++
+    if (checkbox.checked) this.checkedRowBoxCount++
+    this.scheduleRenderSelection()
+  }
+
+  rowCheckboxTargetDisconnected(checkbox) {
+    this.rowBoxCount--
+    if (checkbox.checked) this.checkedRowBoxCount--
     this.scheduleRenderSelection()
   }
 
@@ -289,6 +332,7 @@ export default class extends Controller {
   toggleRow(event) {
     const checkbox = event.currentTarget
     checkbox.checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
+    this.checkedRowBoxCount += checkbox.checked ? 1 : -1
     this.renderSelection()
   }
 
@@ -298,6 +342,7 @@ export default class extends Controller {
       checkbox.checked = checked
       checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
     })
+    this.checkedRowBoxCount = checked ? this.rowBoxCount : 0
     this.renderSelection()
   }
 
@@ -305,34 +350,45 @@ export default class extends Controller {
     this.selected.clear()
     this.hideBatchNote()
     this.rowCheckboxTargets.forEach(checkbox => { checkbox.checked = false })
+    this.checkedRowBoxCount = 0
     this.renderSelection()
+  }
+
+  // The first element with this target. Stimulus' own lookup (this.batchBarTarget) collects every
+  // match in the controller first: 5 ms a call with 5000 rows loaded, against microseconds here.
+  firstTarget(name) {
+    return this.element.querySelector(`[data-${this.identifier}-target~="${name}"]`)
   }
 
   renderSelection() {
     const count = this.selected.size
 
-    if (this.hasBatchBarTarget) {
-      this.batchBarTarget.classList.toggle("hidden", count === 0)
-      this.batchBarTarget.classList.toggle("flex", count > 0)
+    const batchBar = this.firstTarget("batchBar")
+    if (batchBar) {
+      batchBar.classList.toggle("hidden", count === 0)
+      batchBar.classList.toggle("flex", count > 0)
     }
-    if (this.hasBatchCountTarget) {
-      this.batchCountTarget.textContent = this.batchCountTarget.dataset.template.replace("__COUNT__", count)
+    const batchCount = this.firstTarget("batchCount")
+    if (batchCount) {
+      batchCount.textContent = batchCount.dataset.template.replace("__COUNT__", count)
     }
     let allOnPageChecked = false
-    if (this.hasSelectAllTarget) {
-      const boxes = this.rowCheckboxTargets
-      const checkedOnPage = boxes.filter(box => box.checked).length
-      allOnPageChecked = boxes.length > 0 && checkedOnPage === boxes.length
-      this.selectAllTarget.checked = allOnPageChecked
-      this.selectAllTarget.indeterminate = checkedOnPage > 0 && checkedOnPage < boxes.length
+    const selectAll = this.firstTarget("selectAll")
+    if (selectAll) {
+      const boxes = this.rowBoxCount
+      const checkedOnPage = this.checkedRowBoxCount
+      allOnPageChecked = boxes > 0 && checkedOnPage === boxes
+      selectAll.checked = allOnPageChecked
+      selectAll.indeterminate = checkedOnPage > 0 && checkedOnPage < boxes
     }
 
     // Offer "select all N matching" once every loaded row is ticked and more rows match
-    if (this.hasSelectAllMatchingTarget) {
+    const selectAllMatching = this.firstTarget("selectAllMatching")
+    if (selectAllMatching) {
       const offer = this.idsUrlValue !== "" && allOnPageChecked && this.totalCount !== null && this.totalCount > count
-      this.selectAllMatchingTarget.hidden = !offer
+      selectAllMatching.hidden = !offer
       if (offer) {
-        this.selectAllMatchingTarget.textContent = this.selectAllMatchingTarget.dataset.template.replace("__COUNT__", this.totalCount)
+        selectAllMatching.textContent = selectAllMatching.dataset.template.replace("__COUNT__", this.totalCount)
       }
     }
 
@@ -359,7 +415,9 @@ export default class extends Controller {
       const { ids, truncated } = await response.json()
 
       ids.forEach(id => this.selected.add(String(id)))
-      this.rowCheckboxTargets.forEach(box => { box.checked = this.selected.has(box.value) })
+      const boxes = this.rowCheckboxTargets
+      boxes.forEach(box => { box.checked = this.selected.has(box.value) })
+      this.checkedRowBoxCount = boxes.filter(box => box.checked).length
       this.renderSelection()
       if (truncated) this.showBatchNote(ids.length)
     } catch (e) {
@@ -535,8 +593,9 @@ export default class extends Controller {
     this.applyColumnPinning()
   }
 
-  // Apply column order: the given one, else the one in localStorage
-  applyColumnOrder(explicitOrder = null) {
+  // Apply column order: the given one, else the one in localStorage. With `onlyRows`, the header
+  // is already in order and only those rows are arranged.
+  applyColumnOrder(explicitOrder = null, onlyRows = null) {
     const tableName = this.nameValue
     const orderKey = `infotable_column_order_${tableName}`
 
@@ -581,15 +640,17 @@ export default class extends Controller {
       })
 
       // Reorder headers
-      storedOrder.forEach(columnName => {
-        const header = headerMap.get(columnName)
-        if (header) {
-          headerRow.appendChild(header)
-        }
-      })
+      if (!onlyRows) {
+        storedOrder.forEach(columnName => {
+          const header = headerMap.get(columnName)
+          if (header) {
+            headerRow.appendChild(header)
+          }
+        })
+      }
 
-      // Reorder cells in each row
-      const rows = table.querySelectorAll("tbody tr")
+      // Reorder cells in each row (the footer's too)
+      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
       rows.forEach(row => {
         const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
         const cellMap = new Map()
@@ -597,6 +658,10 @@ export default class extends Controller {
         cells.forEach(cell => {
           cellMap.set(cell.dataset.columnName, cell)
         })
+
+        // Moving a cell makes the browser restyle the row: leave rows that are already in order
+        const target = storedOrder.filter(columnName => cellMap.has(columnName))
+        if (target.length === cells.length && target.every((columnName, i) => cells[i].dataset.columnName === columnName)) return
 
         storedOrder.forEach(columnName => {
           const cell = cellMap.get(columnName)
@@ -650,8 +715,8 @@ export default class extends Controller {
     localStorage.removeItem(key)
   }
 
-  // Apply column visibility from localStorage or use defaults
-  applyColumnVisibility() {
+  // Apply column visibility from localStorage or use defaults (to `onlyRows` alone when given)
+  applyColumnVisibility(onlyRows = null) {
     const tableName = this.nameValue
     const key = `infotable_columns_${tableName}`
 
@@ -689,11 +754,12 @@ export default class extends Controller {
         const saved = visibility && Object.prototype.hasOwnProperty.call(visibility, columnName)
         const shouldShow = saved ? visibility[columnName] : header.dataset.defaultVisible === "true"
         shown.set(columnName, shouldShow)
-        header.style.display = shouldShow ? "" : "none"
+        if (!onlyRows) header.style.display = shouldShow ? "" : "none"
       })
 
       // One pass over the cells: hide/show each by its column
-      table.querySelectorAll("tbody td[data-column-name]").forEach(cell => {
+      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name], tfoot td[data-column-name]")
+      cells.forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
     } catch (e) {
@@ -701,7 +767,7 @@ export default class extends Controller {
     }
 
     // Update export link after applying visibility
-    this.updateExportLink()
+    if (!onlyRows) this.updateExportLink()
   }
 
   // Update export link with current visible columns and filters
@@ -774,7 +840,7 @@ export default class extends Controller {
     currentUrl.searchParams.forEach((value, key) => {
       if (key.startsWith('filters[')) {
         params.set(key, value)
-      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search') {
+      } else if (key === 'sort_column' || key === 'sort_direction' || key === 'sort' || key === 'search' || key === 'scope') {
         params.set(key, value)
       }
     })
@@ -814,8 +880,8 @@ export default class extends Controller {
   handleRowClick(event) {
     const row = event.currentTarget
 
-    // Clicks on controls inside the row belong to those controls
-    if (event.target.closest("a, button, summary, details, label, input, select, textarea")) return
+    // Clicks on controls inside the row belong to those controls, clicks on editable cells to the editor
+    if (event.target.closest("a, button, summary, details, label, input, select, textarea, td[data-editable]")) return
 
     const url = row.dataset.rowLink || null
     const data = { ...row.dataset }
@@ -867,10 +933,13 @@ export default class extends Controller {
     return this.element.querySelector("table") || document.getElementById(`${this.nameValue}_content`)?.querySelector("table")
   }
 
-  // Writes one column's width to its header and cells. null restores the width the table was rendered with.
-  setColumnWidth(table, columnName, width) {
+  // Writes one column's width to its header and cells (to the cells of `onlyRows` alone when given).
+  // null restores the width the table was rendered with.
+  setColumnWidth(table, columnName, width, onlyRows = null) {
     const escaped = CSS.escape(columnName)
-    const cells = table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
+    const cells = onlyRows
+      ? onlyRows.map(row => row.querySelector(`td[data-column-name="${escaped}"]`)).filter(Boolean)
+      : table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
 
     cells.forEach(cell => {
       // Remember how the server rendered the cell (action columns have width/min-width but no max-width)
@@ -891,16 +960,16 @@ export default class extends Controller {
     this.updateResizeValue(table.querySelector(`th[data-column-name="${escaped}"]`))
   }
 
-  applyColumnWidths() {
+  applyColumnWidths(onlyRows = null) {
     const table = this.columnTable()
     if (!table) return
 
     const widths = this.loadColumnWidths()
     Object.entries(widths).forEach(([name, width]) => {
-      if (Number.isFinite(width)) this.setColumnWidth(table, name, width)
+      if (Number.isFinite(width)) this.setColumnWidth(table, name, width, onlyRows)
     })
 
-    if (this.resizableValue) this.addResizeHandles(table)
+    if (this.resizableValue && !onlyRows) this.addResizeHandles(table)
   }
 
   addResizeHandles(table) {
@@ -1009,7 +1078,8 @@ export default class extends Controller {
     header.insertAdjacentHTML("afterbegin", `<svg data-pin-icon aria-hidden="true" class="inline-block w-3 h-3 mr-1 -mt-0.5 text-indigo-500 ${tilt}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`)
   }
 
-  applyColumnPinning() {
+  // With `onlyRows`, the header is already pinned: only those rows get the sticky cells
+  applyColumnPinning(onlyRows = null) {
     const tableName = this.nameValue
     const pinnedKey = `infotable_column_pinned_${tableName}`
 
@@ -1033,6 +1103,8 @@ export default class extends Controller {
       if (!table) return
 
       let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+      // Pinned cells need an opaque background that follows the row (hover, stripes): the theme's pinned_cell
+      const pinnedCellClasses = (table.dataset.pinnedCellClass || "").split(/\s+/).filter(Boolean)
 
       // Columns the user never pinned/unpinned fall back to the table's `pinned:` default
       headers.forEach(header => {
@@ -1041,7 +1113,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = table.querySelectorAll("tbody tr")
+      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)
@@ -1075,7 +1147,7 @@ export default class extends Controller {
       let rightOffset = 0
 
       // First pass: reset all columns
-      headers.forEach(header => {
+      if (!onlyRows) headers.forEach(header => {
         header.style.position = ''
         header.style.top = ''
         header.style.left = ''
@@ -1092,12 +1164,16 @@ export default class extends Controller {
         header.style.backgroundClip = ''
         header.style.boxShadow = ''
         header.querySelectorAll('[data-pin-icon]').forEach(icon => icon.remove())
-        header.classList.remove('infotable-pinned-left', 'infotable-pinned-right', '!bg-gray-50')
+        header.classList.remove('infotable-pinned-left', 'infotable-pinned-right')
       })
 
       rows.forEach(row => {
         const cells = row.querySelectorAll("td[data-column-name]")
         cells.forEach(cell => {
+          // Only pinned cells carry these styles, and one that stays pinned to its side is updated
+          // in place below: restyling cells that do not change makes the browser restyle the table
+          const side = cell.classList.contains('infotable-pinned-left') ? 'left' : cell.classList.contains('infotable-pinned-right') ? 'right' : null
+          if (!side || pinnedData[cell.dataset.columnName] === side) return
           cell.style.position = ''
           cell.style.left = ''
           cell.style.right = ''
@@ -1112,7 +1188,7 @@ export default class extends Controller {
           cell.style.removeProperty('opacity')
           cell.style.backgroundClip = ''
           cell.style.boxShadow = ''
-          cell.classList.remove('infotable-pinned-left', 'infotable-pinned-right', '!bg-white', 'group-hover:!bg-gray-50')
+          cell.classList.remove('infotable-pinned-left', 'infotable-pinned-right', ...pinnedCellClasses)
         })
       })
 
@@ -1138,6 +1214,13 @@ export default class extends Controller {
         const columnName = header.dataset.columnName
         const pinned = pinnedData[columnName]
 
+        // Rows added later go where their header already sits: measuring widths would make the
+        // browser lay out the whole (possibly very long) table
+        if (onlyRows) {
+          leftOffset = parseFloat(header.style.left) || 0
+          rightOffset = parseFloat(header.style.right) || 0
+        }
+
         if (pinned === 'left') {
           // Get existing inline styles
           const existingStyles = header.getAttribute('style') || ''
@@ -1155,15 +1238,20 @@ export default class extends Controller {
           `.replace(/\s+/g, ' ').trim()
 
           // Set all styles at once via setAttribute (most aggressive method)
-          header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-left', '!bg-gray-50')
-          this.addPinIcon(header, 'left')
+          if (!onlyRows) {
+            header.setAttribute('style', newStyles)
+            header.classList.add('infotable-pinned-left')
+            this.addPinIcon(header, 'left')
+          }
 
 
           // Apply to cells in all rows
           rows.forEach(row => {
             const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
-            if (cell) {
+            if (cell?.classList.contains('infotable-pinned-left')) {
+              cell.style.setProperty('left', `${leftOffset}px`, 'important')
+              cell.style.setProperty('box-shadow', columnName === lastLeftPinned ? LEFT_EDGE : 'none', 'important')
+            } else if (cell) {
               // Get existing inline styles
               const existingStyles = cell.getAttribute('style') || ''
 
@@ -1179,12 +1267,12 @@ export default class extends Controller {
               `.replace(/\s+/g, ' ').trim()
 
               cell.setAttribute('style', newStyles)
-              cell.classList.add('infotable-pinned-left', '!bg-white', 'group-hover:!bg-gray-50')
+              cell.classList.add('infotable-pinned-left', ...pinnedCellClasses)
 
             }
           })
 
-          leftOffset += header.offsetWidth
+          if (!onlyRows) leftOffset += header.offsetWidth
         } else if (pinned === 'right') {
           // Get existing inline styles
           const existingStyles = header.getAttribute('style') || ''
@@ -1201,15 +1289,20 @@ export default class extends Controller {
             ${existingStyles}
           `.replace(/\s+/g, ' ').trim()
 
-          header.setAttribute('style', newStyles)
-          header.classList.add('infotable-pinned-right', '!bg-gray-50')
-          this.addPinIcon(header, 'right')
+          if (!onlyRows) {
+            header.setAttribute('style', newStyles)
+            header.classList.add('infotable-pinned-right')
+            this.addPinIcon(header, 'right')
+          }
 
 
           // Apply to cells in all rows
           rows.forEach(row => {
             const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
-            if (cell) {
+            if (cell?.classList.contains('infotable-pinned-right')) {
+              cell.style.setProperty('right', `${rightOffset}px`, 'important')
+              cell.style.setProperty('box-shadow', columnName === firstRightPinned ? RIGHT_EDGE : 'none', 'important')
+            } else if (cell) {
               // Get existing inline styles
               const existingStyles = cell.getAttribute('style') || ''
 
@@ -1225,12 +1318,12 @@ export default class extends Controller {
               `.replace(/\s+/g, ' ').trim()
 
               cell.setAttribute('style', newStyles)
-              cell.classList.add('infotable-pinned-right', '!bg-white', 'group-hover:!bg-gray-50')
+              cell.classList.add('infotable-pinned-right', ...pinnedCellClasses)
 
             }
           })
 
-          rightOffset += header.offsetWidth
+          if (!onlyRows) rightOffset += header.offsetWidth
         }
       })
     } catch (e) {

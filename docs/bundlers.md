@@ -98,33 +98,7 @@ registerInfotableControllers(application)
 
 ## Tailwind CSS Integration
 
-InfoTable views use Tailwind classes. The generator automatically configures Tailwind to scan:
-
-1. Your table definitions: `app/infotable/**/*.rb`
-2. Engine views: `vendor/bundle/.../infotable-.../app/views/**/*.erb`
-
-### Tailwind v3 (JS Config)
-
-```javascript
-// config/tailwind.config.js
-module.exports = {
-  content: [
-    './app/views/**/*.html.erb',
-    './app/infotable/**/*.rb',  // Added by generator
-    './vendor/bundle/ruby/[VERSION]/gems/infotable-[VERSION]/app/views/infotable/**/*.erb',
-  ]
-}
-```
-
-### Tailwind v4 (CSS Config)
-
-```css
-/* app/assets/stylesheets/application.tailwind.css */
-@import "tailwindcss";
-
-@source "../../../vendor/bundle/ruby/[VERSION]/gems/infotable-[VERSION]/app/views";
-@source "../../infotable";
-```
+The Tailwind setup does not depend on the JavaScript bundler: your Tailwind v4 entry file imports `../builds/tailwind/infotable`, which `tailwindcss-rails` (4.3+) or `bin/rails infotable:tailwind_sources` (Tailwind from npm) writes. See [Tailwind CSS](tailwind.md).
 
 ## Testing Different Bundlers
 

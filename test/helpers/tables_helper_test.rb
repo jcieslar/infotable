@@ -16,6 +16,13 @@ class TablesHelperTest < ActionView::TestCase
     end
   end
 
+  test "the helper's theme: is a registered theme name, or nil for the table's own" do
+    table = build_table
+    assert_nil build_table_config(table, {}).theme
+    assert_equal :compact, build_table_config(table, { theme: "compact" }).theme
+    assert_raises(ArgumentError) { build_table_config(table, { theme: :nope }) }
+  end
+
   test "plain values render as-is, nil and empty use table placeholders" do
     t = build_table { nil_value "n/a"; empty_value "(empty)" }
     assert_equal "n/a", format_cell_value(User.new(name: nil), col, t)

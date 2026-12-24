@@ -9,10 +9,15 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ✨ **Server-side operations** - Filtering, sorting, searching, pagination all on the backend
 - ⚡ **No page reloads** - Built with Hotwire (Turbo + Stimulus)
 - 🎨 **Pure Tailwind CSS** - Beautiful, modern UI using only Tailwind utility classes (no custom CSS!)
+- 🖌️ **Themes** - Default, compact (dense grid) and comfortable (larger text, zebra rows), or your own; `theme_switcher` lets users pick; see [Themes & styling](#themes--styling)
 - 🔧 **Highly customizable** - Easy to override defaults and add custom formatters
 - 📦 **Works with any bundler** - Importmap, esbuild, webpack, vite—we support them all
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
+- ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
+- ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
+- 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
+- 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
 ## Quick Start
@@ -48,10 +53,10 @@ That's it! You now have a fully functional datatable with sorting and pagination
 - Ruby 3.3+
 - PostgreSQL or SQLite (other databases are not supported). On SQLite, text filters and search ignore case for ASCII letters only (`ś` does not match `Ś`); PostgreSQL matches all letters
 - [Pagy](https://github.com/ddnexus/pagy) 43 (installed as a dependency)
-- Tailwind CSS v4 (via `tailwindcss-rails` gem) - **Required for styling**
+- Tailwind CSS v4 in your app - **Required for styling**: `tailwindcss-rails` 4.3 or newer (its support for engines starts there), or Tailwind v4 from npm (`cssbundling-rails`). See [docs/tailwind.md](docs/tailwind.md)
 - Hotwire (Turbo + Stimulus)
 
-**Note:** InfoTable uses pure Tailwind CSS utility classes for all styling. No custom CSS is included or required.
+**Note:** InfoTable uses pure Tailwind CSS utility classes for all styling. No custom CSS is included or required. The gem does not depend on `tailwindcss-rails`: Tailwind is your app's build tool, and your build compiles the gem's classes with your own. A dependency would add a CSS build tool to every bundle, tie your Tailwind version to the gem's and rule out a Node build.
 
 ## Installation
 
@@ -64,15 +69,15 @@ rails generate infotable:install
 
 The installer will:
 - Auto-detect your JavaScript bundler (importmap, esbuild, webpack, vite)
-- Configure Tailwind CSS (v4 or v3) to scan InfoTable views
+- Make your Tailwind v4 build scan the gem (`@import "../builds/tailwind/infotable";`), after checking for `tailwindcss-rails` 4.3+ or Tailwind v4 in `package.json`
 - Mount engine routes
 - Create `app/infotable/` directory
 - Generate configuration file
 
 **After installation:**
 ```bash
-# Rebuild Tailwind to include InfoTable styles
-rails tailwindcss:build
+# Rebuild Tailwind to include InfoTable styles (with Tailwind from npm: yarn build:css)
+bin/rails tailwindcss:build
 
 # Restart your Rails server
 rails server
@@ -126,6 +131,10 @@ Infotable.configure do |config|
 
   # Filter behavior
   config.autofilter = true  # true = auto-apply filters (debounced), false = manual apply button
+
+  # Look of every table (a table can pick its own with `theme`)
+  config.theme = :default  # :default, :compact, :comfortable or a registered theme
+  config.theme_switcher = false  # true: users pick compact / default / comfortable per table
 end
 ```
 
@@ -153,8 +162,10 @@ default (`ActionController::Base`) applies no authentication at all.
 | `autofilter` | Boolean | `true` | Auto-apply filters on change (debounced) vs manual apply |
 | `url_state` | Boolean | `true` | Mirror search, filters, sort and page in the address bar (override per table with `url_state false`) |
 | `max_filter_options` | Integer | `500` | Cap on `<option>`s in a select filter (`nil` = no cap) |
+| `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
+| `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
-`theme`, `turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
+`turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
 
 ---
 
@@ -167,6 +178,7 @@ rails generate infotable:table User
 rails generate infotable:table Admin::Order --only=id number status   # or --skip=notes
 rails generate infotable:table Order --per-page=50 --sort=placed_at:desc --toolbar=rail --checkbox \
   --authorize="controller.current_user&.admin?"   # also --row-click --infinite-scroll --countless
+rails generate infotable:table Order --editable=status notes --edit-mode=both   # editable columns, see Editing
 ```
 
 It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens and foreign keys are left out, `belongs_to` associations come as commented hints).
@@ -239,6 +251,14 @@ The block receives the controller, so you can scope by the current user:
 ```ruby
 query { |controller| controller.current_user.projects }
 ```
+
+A `limit` or `offset` in the query picks the table's rows:
+
+```ruby
+query { Order.order(created_at: :desc).limit(100) } # the 100 newest orders, 25 per page
+```
+
+Pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching", the CSV export and editing then stay inside those 100 rows (a scope with a `limit` of its own works the same way). The `limit` picks the rows by primary key (`WHERE orders.id IN (...)` of a sub-select that keeps the query's `ORDER BY`), and everything else of the query stays: column SQL can name a joined table (`sql: "customers.name"`) or an aggregate of a grouped query (`virtual_sql: "COUNT(items.id)"`), and preloads apply. A grouped query whose `GROUP BY` leaves out the primary key (one row per category, say) is read as a sub-select aliased as the model's table instead, like `query_sql`; its column SQL names the sub-select's columns (`sql: "posts.category"`, a select alias).
 
 #### `query_sql`
 Define data source using raw SQL. A `model:` is required; it supplies the column types and the table alias. The SQL is wrapped in a sub-select, so filters, search, sorting, pagination and export all work:
@@ -318,6 +338,8 @@ column :products_count,
 | `value` | Proc | `nil` | Computes the cell value from the record: `value: ->(post) { post.author.name }` |
 | `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and the CSV export) |
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
+| `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
+| `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
 
 #### Column Types
 
@@ -358,7 +380,7 @@ per_page_options [10, 25, 50, 100]
 default_sort :created_at, :desc  # column, direction (:asc or :desc)
 ```
 
-Click a header to sort; **Shift+click** adds up to three sort columns (`?sort=name:asc,age:desc`). The primary key is always appended as a tiebreaker, so pages never repeat or skip rows.
+Click a header to sort; **Shift+click** adds up to three sort columns (`?sort=name:asc,age:desc`). The table's sort (or `default_sort`) comes before the query's own `order`, which then breaks ties. The primary key is always appended as a tiebreaker, so pages never repeat or skip rows.
 
 #### Search
 
@@ -380,9 +402,30 @@ Filter types are inferred from the column type or set with `filter_type:`.
 
 Filters, search and sort survive pagination, per-page changes and CSV export.
 
+#### Scope tabs
+
+Tabs above the rows, each a named narrowing of the query (like "All / Active / Archived"):
+
+```ruby
+scope :all                                                   # no block: every row
+scope :active, label: "Active", default: true do |query|
+  query.where(active: true)
+end
+scope :mine do |query, controller|                           # the block also gets the controller
+  query.where(owner: controller.current_user)
+end
+scope_counts false                                           # tabs without row counts
+```
+
+- The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
+- Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
+- Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count. With an async query executor they run while the page loads (see [Large tables](#large-tables)).
+- Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
+- Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
+
 #### Table state in the URL
 
-Search, filters, sort, page and page size are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
+Search, filters, sort, page, page size and scope tab are mirrored in the page's address bar, one namespace per table (`/users?users_table[search]=ann&users_table[page]=2`). Links can be shared and bookmarked, a reload keeps the table as it was, and the Back button steps through the states. Turn it off globally with `config.url_state = false` or per table with `url_state false` (e.g. tables inside modals or tabs).
 
 #### Column widths, colors, small screens
 
@@ -405,6 +448,25 @@ column :internal_note, exportable: false    # never exported
 # Skip SELECT COUNT(*): only previous/next, no total or page numbers
 countless
 ```
+
+What gets slower as a table grows (times measured with 1M rows):
+
+- **Sorting.** `default_sort` and every sortable column become an `ORDER BY` on the filtered rows: index the columns people sort by. A virtual (aggregate) column cannot be indexed and is computed for every row on each sort (about 1 s for a `comments_count` column over 1M posts on PostgreSQL).
+- **Deep pages.** Pages use `OFFSET`, so page 5,000 reads and skips 500,000 rows first (0.3 s on PostgreSQL, 5 s on SQLite). `countless` drops the `COUNT(*)`, not the offset; search and filters are the way to reach old rows.
+- **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
+- **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
+- **CSV export** runs the query once and streams it in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
+- **Scope tab counts and footer totals** are queries of their own on every load of the table (a `COUNT` per tab besides the current one, one query for all the totals). Give Active Record an async query executor and they run on other database connections while the page's own count and rows load:
+
+  ```ruby
+  # config/application.rb
+  config.active_record.async_query_executor = :global_thread_pool
+  ```
+
+  A page with four tabs and two totals takes 57 ms instead of 82 ms over 100,000 PostgreSQL rows, 68 ms instead of 124 ms over 1M. Each of those queries holds a connection while it runs, so the pool (`max_connections`, `pool` before Rails 8.1, in `database.yml`) needs room for the executor's threads (`config.active_record.global_executor_concurrency`, default 4) besides the app's own, and settings your app makes on its request's connection (a `search_path` per tenant, a session variable) do not reach them. Without an executor, and inside a transaction (Active Record runs no async query there), they run one after another.
+- **Infinite scroll** keeps every loaded row in the page. Thousands of rows work (a column change with 5,000 rows loaded takes about 0.4 s), but each one costs browser memory: pagination suits tables people read deep into.
+
+To measure your own changes on big tables: `ruby script/benchmark.rb --help` (seeds 100k or 1M rows on PostgreSQL or SQLite and times every endpoint; `--browser` times infinite scroll in headless Chrome).
 
 #### Batch actions
 
@@ -486,7 +548,7 @@ document.addEventListener("infotable:row-click", event => {
 
 #### Row Size
 
-Control table row padding and text size with three options:
+Control table row padding and text size with three options. `row_size` replaces the padding and text size of the table's [theme](#themes--styling); without it the theme decides.
 
 ```ruby
 # Slim - Compact padding (px-2 py-1) with smaller text
@@ -499,7 +561,7 @@ row_size :mid
 row_size :default
 ```
 
-**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim`
+**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim` (`slim_rows false` leaves the size to the theme)
 
 **Visual comparison:**
 - **Slim**: Minimal padding, smaller text - ideal for dense data tables
@@ -521,6 +583,101 @@ Show or hide the filters button:
 ```ruby
 show_filters_button false  # Hide filters button
 ```
+
+---
+
+## Themes & styling
+
+A theme is the set of Tailwind classes a table renders with: one class string per element ("slot"). Three themes ship with the gem:
+
+| Theme | Look |
+|-------|------|
+| `:default` | The look InfoTable always had: gray header bar, `text-sm` cells with generous padding, row rules, gray hover |
+| `:compact` | Dense data grid: `text-xs` text in rows under 30px high, hairline rules, small uppercase header, slim toolbar and pagination, no shadow |
+| `:comfortable` | Readability first: `text-base` with a 28px line height, roomy cells, zebra rows instead of rules, a white header with dark semibold labels, larger controls |
+
+The dummy app (see [Running the demo app](#running-the-demo-dummy-app)) has a `/themes` page with one table in all three.
+
+```ruby
+# config/initializers/infotable.rb: every table
+config.theme = :compact
+
+# app/infotable/orders_table.rb: one table
+class OrdersTable < Infotable::Base
+  theme :comfortable
+end
+```
+
+### Changing parts of a theme
+
+Pass slots to replace them; the rest of the theme stays. A name-less `theme` replaces slots on the inherited theme (or `config.theme`):
+
+```ruby
+class OrdersTable < Infotable::Base
+  theme :compact, th: "text-[11px]/4 font-bold uppercase tracking-wider text-gray-700",
+                  row: "border-t border-gray-200 first:border-t-0 hover:bg-amber-50"
+end
+
+class ArchivedOrdersTable < OrdersTable  # inherits :compact and the replaced slots
+  theme td: "text-gray-500"              # ...and greys out the cells
+end
+```
+
+`row_size :slim / :mid / :default` replaces the `header_padding`, `cell_padding` and `text_size` slots; slots you name in `theme` win over it. Subclasses inherit the theme, its replaced slots and `row_size`.
+
+### Letting users pick a theme
+
+```ruby
+class OrdersTable < Infotable::Base
+  theme_switcher                        # compact, default and comfortable
+  # theme_switcher :default, :brand     # or the themes you name (registered ones too)
+end
+```
+
+The Columns tab of the drawer gets a "Density" choice. The browser remembers it per table (`localStorage`, key `infotable_theme_<table>`) and sends it as `?theme=` with every request of the table: pages, sorting, filters, infinite scroll, editing and footer totals render in it. The server only accepts registered theme names; anything else renders the table's own theme. The page around the rows (header bar, toolbar buttons, search box, dialog) switches in the browser, from the classes of the offered themes. Until the user picks one, the table shows its own theme (or the `theme:` of the [view helper](#available-options)). The choice replaces the theme and `row_size`; slots the table replaced in `theme` still apply. `config.theme_switcher = true` gives every table the switcher.
+
+With the switcher the table's frame starts `loading="lazy"`, and the `infotable--theme-switcher` Stimulus controller (registered by the installer; manual setups: see [Installation](#installation)) applies the stored choice before the frame loads, so the table renders once.
+
+On one page you can also pick the theme for one rendering: `<%= infotable :orders_table, theme: :compact %>`.
+
+### Your own theme
+
+Register it once and use it like a built-in one. `base:` (default `:default`) gives every slot you leave out:
+
+```ruby
+Infotable.configure do |config|
+  config.register_theme :brand, base: :comfortable,
+    th: "text-sm font-semibold text-brand-900",
+    page_current: "min-w-11 h-11 px-3 text-base font-semibold rounded-lg bg-brand-600 text-white border border-brand-600"
+  config.theme = :brand
+end
+# or anywhere at boot: Infotable::Themes.register :brand, base: :comfortable, ...
+```
+
+Tailwind only generates classes it finds in your sources, so write them out in full in a file Tailwind scans. The built-in themes live in `lib/infotable/themes.rb`, which the engine's Tailwind entry point already scans; read it for every slot's classes. `Infotable::Themes.fetch(:compact)[:th]` returns one slot, `Infotable::Themes.names` the themes there are.
+
+### Slots
+
+| Slot | Element |
+|------|---------|
+| `container` | The card around the table (background, border, radius, shadow) |
+| `header_bar`, `title`, `subtitle` | The bar above the table and its texts |
+| `search`, `button` | The search box and the toolbar buttons (Export CSV, Filters) |
+| `table`, `thead` | The `<table>` (rules between header and body) and `<thead>` |
+| `th`, `th_bg`, `header_padding` | Header labels, header cell background (also behind the select-all checkbox), header cell padding |
+| `row` | Each `<tr>`: rules, hover, stripes |
+| `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
+| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes, keyboard focus) |
+| `row_focus` | A row focused from the keyboard (`focus-visible:` classes; the [keyboard controller](#keyboard-navigation) adds them to the rows) |
+| `scope_bar`, `scope_tab`, `scope_tab_active`, `scope_count` | The [scope tabs](#scope-tabs): the bar, a tab, the current tab, the row count in a tab |
+| `footer`, `footer_label` | Footer total cells (an opaque background: the footer sticks over the rows) and the "Sum" / "Avg" label of a total |
+| `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
+| `page_link`, `page_current`, `page_nav`, `page_nav_disabled` | Page number links, the current page, Previous/Next, and Previous/Next when there is nowhere to go |
+| `editable_cell`, `cell_editor`, `editor_error` | An editable cell (hover, focus ring), the field that replaces its content while editing (its negative margins line the text up with the cell's), the error under it |
+| `row_edit_button` | The pencil button at the start of a row (`edit_mode :modal` / `:both`) |
+| `dialog`, `dialog_title`, `form_label`, `form_input`, `button_primary` | The edit dialog, its title, labels, inputs and the Save button (Cancel uses `button`) |
+
+Layout classes (sticky header, widths, flex) stay in the views. `row_class` backgrounds win over the comfortable theme's stripes (the stripe selector has no specificity), but pinned cells keep the theme's `pinned_cell` background.
 
 ---
 
@@ -839,7 +996,7 @@ config.autofilter = false # Require "Apply Filters" button click
 | `per_page_options` | Array | Override per page options |
 | `drawer_position` | Symbol | Override drawer position |
 | `drawer_width` | String | Override drawer width |
-| `theme` | Symbol | Override theme |
+| `theme` | Symbol | This rendering's theme (a registered name; unknown names raise `ArgumentError`). It replaces the table's theme and `row_size`, its replaced slots still apply. With the [theme switcher](#letting-users-pick-a-theme) it is the starting point until the user picks one |
 
 ---
 
@@ -926,6 +1083,21 @@ Users can also pin/unpin columns via the UI.
 
 Table headers remain visible while scrolling through table content.
 
+### Keyboard navigation
+
+Every table can be used from the keyboard. Tab reaches one row (the rest are skipped, so the table is a single stop); then:
+
+| Key | On a row | On an editable cell |
+|-----|----------|---------------------|
+| Up / Down | Previous / next row | Same column in the previous / next row |
+| Home / End, PageUp / PageDown | First / last row, a screenful up / down | |
+| Right / Left | Into the row's first editable cell | Next / previous editable cell (Left from the first goes back to the row) |
+| Enter | Follows the `row_link`, or fires `infotable:row-click` (`row_click`); Ctrl/Cmd+Enter opens the link in a new tab | Edits the cell (F2 too, see [Editing](#editing)) |
+| Space | Ticks the row's checkbox | |
+| Escape | Leaves the table | Back to the row |
+
+`/` anywhere in the table (outside a field) jumps to the search box, opening the drawer with `toolbar :rail`; Escape there goes back to the row you were on. The focused row is outlined with the theme's `row_focus` [slot](#slots); the row stays clear of the sticky header and footer as it scrolls into view. The `infotable--keyboard` Stimulus controller does this; the installer registers it (manual setups: see [Installation](#installation)).
+
 ### Export to CSV
 
 Built-in CSV export with:
@@ -933,6 +1105,83 @@ Built-in CSV export with:
 - Current sort order
 - Only visible columns
 - All pages (not just current)
+
+### Footer totals
+
+`aggregate:` puts a total under a column, in a footer that stays at the bottom of the rows area:
+
+```ruby
+column :total, type: :decimal, formatter: :currency, aggregate: :sum
+column :quantity, type: :integer, aggregate: :avg
+column :shipped_at, type: :datetime, formatter: :date, aggregate: :max
+column :email, aggregate: :count        # rows with an email (NULLs are not counted)
+```
+
+- The totals cover every row that matches the current filters, search and scope, not just the page on screen. They come from one SQL query per load: the table's query becomes a sub-select and each total is `SUM(...)`, `AVG(...)` and so on over it. A query that picks its rows with `limit` keeps its order, so a "top 10" table totals those 10.
+- The value goes through the column's formatter (a Proc formatter gets `nil` as the record), except `:count`, which is a plain number. An average of a column without a formatter is rounded to 2 decimals.
+- Plain columns are aggregated as `table.column`, `sql:` columns by their expression, and `virtual:` columns of a grouped query by their alias (so `aggregate: :sum` on a `COUNT(...)` column adds up the groups). `query_sql` tables work the same way. A `value:` or action column needs `sql:`, or the table definition raises `ArgumentError`.
+- Cost: the query reads every matching row on each load of the table (pages and sorting too), like the page total does. On 100,000 rows it took about 12 ms on PostgreSQL and 6 ms on SQLite (a full scan; filters that use an index make it cheaper).
+- The footer cells follow the user's column order, visibility, widths and pins. After an inline or modal edit the footer is reloaded (`GET tables/:table_name/footer` with the table's filters), so the totals stay right. The CSV export has no totals row.
+- Styling: the `footer` and `footer_label` [theme slots](#slots).
+
+---
+
+## Editing
+
+Mark columns `editable:` and users can change them in the table. A save goes through your model's validations and answers with a Turbo Stream that re-renders the row.
+
+```ruby
+class OrdersTable < Infotable::Base
+  query { Order.where(account: Current.account) }
+
+  column :number                                              # not editable
+  column :notes,  type: :text, editable: true                 # a textarea, picked from the type
+  column :status, type: :badge, filter_options: %w[new paid shipped], editable: true   # a select of the filter options
+  column :total,  type: :currency, editable: { input: { min: 0 } }
+  column :title,  editable: { required: true, input: { maxlength: 120 } }
+  column :customer, value: ->(order) { order.customer.name },
+                    editable: { attribute: :customer_id, as: :select, options: -> { Customer.pluck(:name, :id) } }
+
+  edit_mode :both                                   # :inline (default), :modal or :both
+  authorize_edit { |controller, order| order.open? && controller.current_user.can_edit?(order) }
+  on_update { |order, attributes, controller| order.update(attributes.merge(edited_by: controller.current_user)) }
+end
+```
+
+| `editable:` key | Default | |
+|-----|---------|---|
+| `as` | From the column type: `:text` columns get a textarea, `:boolean` a checkbox, `:date`/`:datetime` date pickers, numbers (`:integer`, `:decimal`, `:currency`, `:percent`...) a number field, columns with `filter_options` a select, the rest a text field | `:text`, `:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime` |
+| `options` | The column's `filter_options` | A select's choices: an Array (`%w[a b]` or `[["Label", value]]`) or a Proc run in the view. A save with any other value is refused |
+| `attribute` | The column name | The record attribute written. Needed for `virtual`, `value:` and action columns |
+| `required` | `false` | The browser asks for a value before saving |
+| `input` | `{}` | Extra HTML attributes of the field (`maxlength`, `min`, `step`, `placeholder`...) |
+
+Unknown keys and an `as:` that cannot work (a select without options, a computed column without `attribute:`) raise `ArgumentError` when the table is defined. Subclasses inherit `edit_mode`, `authorize_edit` and `on_update`.
+
+**Inline** (`edit_mode :inline`): double-click an editable cell, or focus it (Tab) and press Enter or F2. Enter or leaving the field saves, a select or checkbox saves when it changes, Escape puts the cell back. A textarea saves with Ctrl/Cmd+Enter. A validation error shows under the field, which stays open. Clicks on editable cells do not follow `row_link`.
+
+**Modal** (`edit_mode :modal`): a pencil button at the start of each row opens a form with every editable column in a `<dialog>`. Save closes it, Escape or Cancel closes it without saving. `:both` gives both.
+
+After a save the row is read again through the table's query, so computed columns update too (a row the edit took out of the query is removed). It keeps the user's column order, hidden and pinned columns, widths and checkbox, and fires `infotable:row-updated` (bubbles; `detail: { id, recordId, table }`):
+
+```js
+document.addEventListener("infotable:row-updated", (event) => console.log(event.detail.recordId))
+```
+
+**Security.** Editing uses two engine routes, `GET /tables/:table_name/rows/:id/edit` and `PATCH /tables/:table_name/rows/:id`, with the checks in this order:
+
+1. The table's `authorize` (403).
+2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping, and its `limit` / `offset`), so a row the user cannot see in the table is a 404.
+3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
+4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
+5. A select takes only one of its `options` (a Proc is run again for the save, in the same view context as for the form), and blank only where the select offers a blank option (the attribute is empty and the select is not `required`). Any other value is a 422 with an error on the attribute ("is not included in the list") and nothing is saved.
+6. A number its column cannot hold (an integer past the column's size, a decimal past its precision: `numeric(8,2)` on PostgreSQL holds less than 10^6) is a 422 with "is invalid" on the attribute, and nothing is saved.
+
+These checks guard the form, not your data: keep the model's own validations (`inclusion`, `numericality`, `presence`...), because other code paths write the same records.
+
+The forms carry Rails' CSRF token, so the host app's forgery protection applies. Without `authorize_edit` every user who passes `authorize` can edit every row they can see.
+
+Styling: the `editable_cell`, `cell_editor`, `editor_error`, `row_edit_button`, `dialog`, `dialog_title`, `form_label`, `form_input` and `button_primary` [theme slots](#slots). Texts are under `infotable.editing` in the locale files. The `infotable--editor` Stimulus controller must be registered (the installer does it; see [Installation](#installation) for manual setups).
 
 ---
 
@@ -969,8 +1218,8 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 |------|--------------|
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
-| `describe_dsl` | Column options, types, filters, formatters and settings of the installed version |
-| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, authorization...) with defaults proposed from the model |
+| `describe_dsl` | Column options, types, filters, formatters, themes, editing options and settings of the installed version |
+| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |
 

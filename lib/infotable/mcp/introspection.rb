@@ -34,8 +34,14 @@ module Infotable
           per_page: table.pagination_settings[:per_page],
           default_sort: table.sort_settings.presence,
           toolbar: table.toolbar_mode,
+          theme: table.table_theme.name,
+          theme_switcher: table.theme_switcher_themes,
           batch_actions: table.batch_action_list.map { _1[:name] },
           row_click: table.row_click?,
+          editable: table.editable_columns.map { _1[:name] },
+          aggregates: table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] },
+          scopes: table.scopes.map(&:name),
+          edit_mode: table.edit_mode_value,
           infinite_scroll: table.infinite_scroll_enabled?,
           countless: table.countless?,
           no_authorize_block: table.table_authorize.nil?
@@ -52,8 +58,13 @@ module Infotable
           formatters: Infotable::Formatters.built_in.keys,
           toolbar_modes: %i[header rail],
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
-                             toolbar row_click row_link row_class row_data row_size checkbox_column batch_actions authorize export_columns
-                             table_title table_subtitle table_height nil_value empty_value],
+                             toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions authorize export_columns
+                             table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
+                             scope scope_counts theme_switcher],
+          themes: Infotable::Themes.names,
+          theme_slots: Infotable::Themes::SLOTS,
+          editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
+          aggregates: Infotable::Base::AGGREGATES,
           batch_action_options: { required: %i[url], optional: %i[label method confirm color], methods: Infotable::BatchActions::METHODS, colors: Infotable::BatchActions::COLORS },
           generate_table_options: Infotable::Generators::TableGenerator.class_options.keys
         }
@@ -68,6 +79,7 @@ module Infotable
         enums = model.defined_enums.keys
         sort = columns.include?("created_at") ? "created_at:desc" : "#{model.primary_key}:asc"
         belongs_to = model.reflect_on_all_associations(:belongs_to).map(&:name)
+        numeric = model.columns.select { %i[integer bigint float decimal].include?(_1.type) }.map(&:name) - [ model.primary_key ] - columns.grep(/_id\z/)
 
         {
           model: model.name,
@@ -81,12 +93,18 @@ module Infotable
             { param: "sort", ask: "Default sort (column:direction)?", choices: columns, default: sort },
             { param: "per_page", ask: "Rows per page?", choices: [ 10, 25, 50, 100 ], default: 25 },
             { param: "toolbar", ask: "Toolbar: header bar or slim rail?", choices: %w[header rail], default: "header" },
+            { param: "theme", ask: "Look: default, compact (dense grid) or comfortable (larger text, zebra rows)?", choices: Infotable::Themes.names, default: "default" },
+            { param: "theme_switcher", ask: "Let users switch between compact, default and comfortable?", default: false },
             { param: "checkbox", ask: "Row selection column?", default: false },
             { param: "row_click", ask: "Clicking a row opens it (needs row_link)?", default: false },
             { param: "infinite_scroll", ask: "Infinite scroll instead of pages?", default: false },
+            { param: "editable", ask: "Which columns can users edit in the table?", choices: columns - [ model.primary_key ], default: "none" },
+            { param: "edit_mode", ask: "Edit in the cell (inline), in a form per row (modal), or both?", choices: Infotable::Base::EDIT_MODES.map(&:to_s), default: "inline" },
+            ({ param: "scopes", ask: "Tabs above the rows, one per value of an enum?", choices: enums, default: "none" } if enums.any?),
+            { param: "aggregate", ask: "Footer totals over all rows? column:function (#{Infotable::Base::AGGREGATES.join(', ')})", choices: numeric, default: "none" },
             { param: "countless", ask: "Skip the total count (tables over ~1M rows)?", default: false },
             { param: "authorize", ask: "Who may see the table? A Ruby expression over `controller`", default: "controller.current_user.present?" }
-          ]
+          ].compact
         }
       end
     end

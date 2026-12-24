@@ -248,4 +248,29 @@ class BaseAuthorizationInheritanceTest < ActiveSupport::TestCase
     parent = build_table { authorize { false } }
     assert_not Class.new(parent).authorized?
   end
+
+  test "cell_value goes through the model's reader, so an overridden attribute method applies" do
+    post = Post.create!(author: Author.create!(name: "Ann"), title: "Hello")
+    model = Class.new(Post) do
+      def self.name = "ShoutingPost"
+      def title = super.upcase
+    end
+
+    assert_equal "HELLO", Infotable::Base.cell_value(model.find(post.id), { name: :title })
+  end
+
+  test "cell_value reads associations, selected SQL aliases, and nil for unknown names" do
+    author = Author.create!(name: "Ann")
+    Post.create!(author: author, title: "Hello")
+    post = Post.select("posts.*, 42 AS answer").first
+
+    assert_equal author, Infotable::Base.cell_value(post, { name: :author })
+    assert_equal 42, Infotable::Base.cell_value(post, { name: :answer })
+    assert_nil Infotable::Base.cell_value(post, { name: :nope })
+  end
+
+  test "cell_value of a column the query did not select raises, like reading it would" do
+    Post.create!(author: Author.create!(name: "Ann"), title: "Hello")
+    assert_raises(ActiveModel::MissingAttributeError) { Infotable::Base.cell_value(Post.select(:id).first, { name: :title }) }
+  end
 end

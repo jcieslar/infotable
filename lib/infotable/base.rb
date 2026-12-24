@@ -3,10 +3,23 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate].freeze
+
+    EDIT_MODES = %i[inline modal both].freeze
+
+    # `aggregate:` functions of a footer cell, computed in SQL over every row the table matches
+    AGGREGATES = %i[sum avg min max count].freeze
+
+    # A tab above the rows (`scope`): a named narrowing of the table's query. No block: every row.
+    # A LIMIT or OFFSET of its own picks rows the way the query's does (see Base.rows_of).
+    Scope = Data.define(:name, :label, :block) do
+      def apply(query, controller)
+        block ? Base.rows_of(block.call(query, controller)) : query
+      end
+    end
 
     class << self
-      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :slim_rows_settings, :row_size_settings, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting
+      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
 
       def inherited(subclass)
         super
@@ -29,12 +42,10 @@ module Infotable
           enabled: false,
           url: nil
         }
-        subclass.slim_rows_settings = {
-          enabled: false
-        }
         subclass.row_size_settings = {
-          size: :default # :slim, :mid, :default
+          size: nil # :slim, :mid, :default; nil = the theme's own padding and text size
         }
+        subclass.theme_setting = { name: nil, slots: {} } # name nil = Infotable.configuration.theme
         subclass.filters_button_settings = {
           visible: true
         }
@@ -53,6 +64,7 @@ module Infotable
         subclass.countless_setting = false
         subclass.url_state_setting = nil
         subclass.resizable_columns_setting = nil
+        subclass.edit_settings = { mode: nil, authorize: nil, update: nil } # mode nil = :inline
 
         inherit_from_parent(subclass)
       end
@@ -72,10 +84,11 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
+        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
-           slim_rows_settings row_size_settings filters_button_settings display_settings
-           nil_value_settings empty_value_settings].each do |attr|
+           row_size_settings theme_setting filters_button_settings display_settings
+           nil_value_settings empty_value_settings edit_settings].each do |attr|
           subclass.public_send("#{attr}=", parent.public_send(attr).dup)
         end
       end
@@ -116,6 +129,39 @@ module Infotable
 
       def countless?
         @countless_setting ? true : false
+      end
+
+      # Tabs above the rows, each a narrowing of the query; search and filters apply inside the chosen
+      # one. The block gets the query and the controller; without a block the tab shows every row.
+      # The first scope is the default unless one says `default: true`. The URL carries ?scope=name.
+      #   scope :all
+      #   scope :active, label: "Active", default: true do |query| query.where(active: true) end
+      #   scope :mine do |query, controller| query.where(owner: controller.current_user) end
+      def scope(name, label: nil, default: false, &block)
+        name = name.to_sym
+        raise ArgumentError, "scope :#{name} is defined twice in #{self.name || 'the table'}" if scopes.any? { _1.name == name }
+        raise ArgumentError, "scope :#{name}: :#{@default_scope_name} is already the default scope" if default && @default_scope_name
+
+        @scope_list = [ *scopes, Scope.new(name: name, label: label || name.to_s.humanize, block: block) ].freeze
+        @default_scope_name = name if default
+      end
+
+      def scopes
+        @scope_list || []
+      end
+
+      # The scope a request names (unknown or blank: the default scope); nil when there are no scopes
+      def scope_for(name)
+        scopes.find { _1.name.to_s == name.to_s } || scopes.find { _1.name == @default_scope_name } || scopes.first
+      end
+
+      # Row counts on the scope tabs (one COUNT per scope); off with `scope_counts false` or `countless`
+      def scope_counts(enabled = true)
+        @scope_counts_setting = enabled
+      end
+
+      def scope_counts?
+        @scope_counts_setting != false && !countless?
       end
 
       # Row checkboxes without bulk actions (e.g. to read the selection from your own JS)
@@ -162,6 +208,53 @@ module Infotable
 
       def authorized?(context = nil)
         @table_authorize.nil? || @table_authorize.call(context) ? true : false
+      end
+
+      # How `editable:` columns are edited: :inline (default; double-click, Enter or F2 on the cell),
+      # :modal (an edit button per row opens a form with every editable column) or :both.
+      def edit_mode(mode)
+        raise ArgumentError, "Invalid edit mode: #{mode.inspect}. Must be one of #{EDIT_MODES.join(', ')}" unless EDIT_MODES.include?(mode)
+
+        @edit_settings[:mode] = mode
+      end
+
+      def edit_mode_value
+        @edit_settings[:mode] || :inline
+      end
+
+      # Who may edit a row, checked after `authorize` on every edit and save (falsy => 403). Rows it
+      # refuses render without edit controls, so it runs once per row: keep it cheap.
+      #   authorize_edit { |controller, record| record.user_id == controller.current_user.id }
+      def authorize_edit(&block)
+        @edit_settings[:authorize] = block
+      end
+
+      def edit_authorized?(controller, record)
+        @edit_settings[:authorize].nil? || @edit_settings[:authorize].call(controller, record) ? true : false
+      end
+
+      # How an edit is saved. `attributes` holds only the editable attributes the request sent.
+      # Truthy => saved; falsy => the form comes back with record.errors. Default: record.update(attributes).
+      #   on_update { |record, attributes, controller| record.update(attributes.merge(editor: controller.current_user)) }
+      def on_update(&block)
+        @edit_settings[:update] = block
+      end
+
+      def update_record(record, attributes, controller)
+        saved = @edit_settings[:update] ? @edit_settings[:update].call(record, attributes, controller) : record.update(attributes)
+        saved ? true : false
+      end
+
+      def editable_columns
+        columns.select { |col| col[:editor] }
+      end
+
+      def inline_editing?
+        edit_mode_value != :modal && editable_columns.any?
+      end
+
+      def modal_editing?
+        edit_mode_value != :inline && editable_columns.any?
       end
 
       # Define data source using raw SQL
@@ -217,8 +310,21 @@ module Infotable
           filter_multi_select: options.fetch(:filter_multi_select, false),
           width: width
         }
+        column_definition[:editor] = Infotable::Editor.build(column_definition, options[:editable]) if options[:editable]
+        column_definition[:aggregate] = parse_aggregate(column_definition, options[:aggregate]) if options[:aggregate]
         @table_columns << column_definition
       end
+
+      def parse_aggregate(column, function)
+        where = "column :#{column[:name]}"
+        raise ArgumentError, "#{where}: aggregate: must be one of #{AGGREGATES.join(', ')} (got #{function.inspect})" unless AGGREGATES.include?(function)
+        if column[:sql].blank? && !column[:virtual] && (column[:value] || %i[action actions].include?(column[:type]))
+          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value: or action column needs sql: (the expression to aggregate)"
+        end
+
+        function
+      end
+      private :parse_aggregate
 
       # Get default width based on column type
       def default_column_width(type)
@@ -377,7 +483,7 @@ module Infotable
         row_link_enabled? || row_click?
       end
 
-      # Set row size (padding and text size)
+      # Set row size (padding and text size); replaces those slots of the table's theme
       # @param size [Symbol] - Row size (:slim, :mid, :default)
       # @example
       #   row_size :slim
@@ -388,41 +494,80 @@ module Infotable
         unless valid_sizes.include?(size)
           raise ArgumentError, "Invalid row size: #{size}. Must be one of #{valid_sizes.join(', ')}"
         end
-        @row_size_settings ||= { size: :default }
         @row_size_settings[:size] = size
-
-        # Also set slim_rows for backward compatibility
-        @slim_rows_settings ||= { enabled: false }
-        @slim_rows_settings[:enabled] = (size == :slim)
       end
 
-      # Get current row size
+      # Get current row size (:default when the table leaves it to its theme)
       def row_size_value
-        @row_size_settings ||= { size: :default }
-
-        # Check slim_rows for backward compatibility
-        if @slim_rows_settings && @slim_rows_settings[:enabled]
-          return :slim
-        end
-
-        @row_size_settings[:size]
+        @row_size_settings[:size] || :default
       end
 
       # Enable slim rows (compact padding) - DEPRECATED: Use row_size(:slim) instead
       # @example
       #   slim_rows true
       def slim_rows(enabled = true)
-        @slim_rows_settings ||= { enabled: false }
-        @slim_rows_settings[:enabled] = enabled
-
-        # Also update row_size_settings for consistency
-        @row_size_settings ||= { size: :default }
-        @row_size_settings[:size] = enabled ? :slim : :default
+        @row_size_settings[:size] = enabled ? :slim : nil
       end
 
       # Check if slim rows is enabled - DEPRECATED: Use row_size_value instead
       def slim_rows_enabled?
         row_size_value == :slim
+      end
+
+      # The look of the table: a built-in theme (:default, :compact, :comfortable) or one added with
+      # `config.register_theme`, with some slots replaced if you like. Without a name, the slots are
+      # replaced on the inherited theme (or `config.theme`). See Infotable::Themes::SLOTS.
+      # @example
+      #   theme :compact
+      #   theme :comfortable, th: "text-sm font-bold text-gray-900", pinned_cell: "!bg-white"
+      #   theme td: "text-gray-900"
+      def theme(name = nil, **slot_overrides)
+        raise ArgumentError, "theme takes a theme name and/or slot overrides" if name.nil? && slot_overrides.empty?
+
+        Infotable::Themes.fetch(name || :default).merge(slot_overrides) # unknown names and slots fail here, not at render
+        @theme_setting = if name
+          { name: name.to_sym, slots: slot_overrides }
+        else
+          { name: @theme_setting[:name], slots: @theme_setting[:slots].merge(slot_overrides) }
+        end
+      end
+
+      # The Infotable::Theme the views render with: the table's theme (or config.theme), then
+      # `row_size` (padding and text size), then the slots the table replaced. A theme picked for one
+      # render (`infotable ..., theme:` or the theme switcher) replaces the theme and its row size;
+      # the replaced slots still apply.
+      def table_theme(name = nil)
+        theme = Infotable::Themes.fetch(name || theme_name)
+        theme = theme.merge(Infotable::Themes::ROW_SIZES.fetch(@row_size_settings[:size])) if @row_size_settings[:size] && name.nil?
+        theme.merge(@theme_setting[:slots])
+      end
+
+      # The name of the table's theme (`theme`, else config.theme)
+      def theme_name
+        (@theme_setting[:name] || Infotable.configuration.theme).to_sym
+      end
+
+      # Lets users switch the table between themes in the columns drawer; the browser remembers the
+      # choice per table. Without names: compact, default and comfortable. On for every table with
+      # `config.theme_switcher = true`; `theme_switcher false` turns it off for one.
+      #   theme_switcher
+      #   theme_switcher :default, :brand
+      def theme_switcher(*names)
+        @theme_switcher_setting = if names == [ false ] || names == [ true ] || names.empty?
+          names != [ false ]
+        else
+          names.map { Infotable::Themes.fetch(_1).name.to_sym }.uniq.freeze # unknown names fail here
+        end
+      end
+
+      # The themes the switcher offers (empty: no switcher)
+      def theme_switcher_themes
+        setting = @theme_switcher_setting.nil? ? Infotable.configuration.theme_switcher : @theme_switcher_setting
+        case setting
+        when Array then setting
+        when true then Infotable::Themes::SWITCHER
+        else []
+        end
       end
 
       # Show/hide filters button
@@ -532,10 +677,10 @@ module Infotable
         @height_settings[:max_height] || Infotable.configuration.table_max_height
       end
 
-      # Get the base query
+      # The table's rows: the `query` block's relation (see rows_of) or the query_sql sub-select
       def base_query(context = nil)
         if @table_query
-          @table_query.call(context)
+          rows_of(@table_query.call(context))
         elsif @table_query_sql
           model = @table_query_sql[:model]
           model.from(Arel.sql("(#{@table_query_sql[:sql]}) AS #{model.connection.quote_table_name(model.table_name)}"))
@@ -544,11 +689,55 @@ module Infotable
         end
       end
 
+      # A relation whose LIMIT or OFFSET picks its rows (`order(age: :desc).limit(10)`) as the same
+      # relation without them, kept to the primary keys the LIMIT picks (a sub-select with the
+      # query's ORDER BY): paging, counts, filters, search, sorting and totals then work inside those
+      # rows instead of replacing the LIMIT, and its joins, grouping, ORDER BY and preloads stay.
+      # Without a primary key to pick rows by (none, or a GROUP BY without it) the relation becomes a
+      # sub-select aliased as the model's table, like query_sql. Any other relation is returned as it is.
+      def rows_of(query)
+        return query unless query.limit_value || query.offset_value
+
+        model = query.model
+        return rows_as_sub_select(query) unless rows_are_records?(query)
+
+        table = model.arel_table
+        picked = query.select_values.empty? ? query.select(table[Arel.star]) : query
+        picked = picked.select(table[model.primary_key].as("infotable_row_id"))
+        ids = model.unscoped.from(picked, "infotable_rows").select(Arel.sql("infotable_rows.infotable_row_id"))
+        query.unscope(:limit, :offset).where(model.primary_key => ids)
+      end
+
+      # Each row of the query is one record: the model has a single-column primary key and the
+      # query is not grouped, or groups by that key
+      def rows_are_records?(query)
+        model = query.model
+        key = model.primary_key
+        return false unless key.is_a?(String)
+        return true if query.group_values.empty?
+
+        groups = query.arel.ast.cores.first.groups.map { model.connection.visitor.compile(_1) }
+        groups.join(",").delete(%("`)).split(",").map { _1.strip.downcase }.intersect?([ key, "#{model.table_name}.#{key}" ])
+      end
+      private :rows_are_records?
+
+      def rows_as_sub_select(query)
+        model = query.model
+        preloads = query.preload_values + query.includes_values + query.eager_load_values
+        rows = model.unscoped.from(query, model.connection.quote_table_name(model.table_name))
+        preloads.any? ? rows.preload(*preloads) : rows
+      end
+      private :rows_as_sub_select
+
       # Raw cell value of a record for a column (value: proc, attribute or association)
       def cell_value(record, column)
         return column[:value].call(record) if column[:value]
 
-        record.try(column[:name]) || record[column[:name]]
+        name = column[:name]
+        # A defined reader is called directly: `try` asks Active Record's respond_to? first, which
+        # costs as much as the read itself (an unselected column raises either way)
+        value = record.class.public_method_defined?(name) ? record.public_send(name) : record.try(name)
+        value || record[name]
       end
 
       # Associations to preload for the table's columns (deduplicated)
@@ -560,6 +749,52 @@ module Infotable
       def columns
         @table_columns || []
       end
+
+      # Columns with a footer total (`aggregate:`)
+      def aggregate_columns
+        columns.select { |col| col[:aggregate] }
+      end
+
+      # The footer totals over every row `query` matches (not one page), in one SQL query:
+      # { column name => value }. The query becomes a sub-select, so grouped (virtual_sql) and
+      # query_sql tables work: a virtual column is aggregated by its alias, a sql: column by its
+      # expression, any other column as table.column. async: true answers an ActiveRecord::Promise
+      # of them (the query runs on the async query executor, or right away without one).
+      def aggregate_values(query, async: false)
+        aggregated = aggregate_columns
+        return {} if aggregated.empty?
+
+        model = query.model
+        connection = model.connection
+        inner = rows_of(query).unscope(:order) # a LIMIT's ORDER BY stays inside rows_of's sub-select
+        inner = inner.select(model.arel_table[Arel.star]) if inner.select_values.empty?
+
+        selects = aggregated.each_with_index.map do |column, i|
+          ref = if column[:virtual] && column[:sql].blank?
+            "infotable_footer.#{connection.quote_column_name(column[:name])}"
+          else
+            inner = inner.select(Arel.sql("#{column[:sql].presence || "#{model.table_name}.#{column[:name]}"} AS infotable_value_#{i}"))
+            "infotable_footer.infotable_value_#{i}"
+          end
+          "#{column[:aggregate].upcase}(#{ref}) AS infotable_aggregate_#{i}"
+        end
+
+        sql = "SELECT #{selects.join(', ')} FROM (#{inner.to_sql}) infotable_footer"
+        connection.select_all(sql, "Infotable aggregates", async: async).then do |result|
+          values = aggregated.one? ? [ result.cast_values.first ] : result.cast_values.first
+          aggregated.zip(values).to_h { |column, value| [ column[:name], cast_aggregate(model, column, value) ] }
+        end
+      end
+
+      # SQLite returns plain numbers and strings: read sum/min/max of a model attribute the way the
+      # model does (BigDecimal for decimals, Time for datetimes). An average stays a number.
+      def cast_aggregate(model, column, value)
+        return value.to_i if column[:aggregate] == :count
+        return value if value.nil? || column[:aggregate] == :avg || column[:virtual] || column[:sql].present?
+
+        model.type_for_attribute(column[:name].to_s).deserialize(value)
+      end
+      private :cast_aggregate
 
       # Get virtual (computed/aggregated) columns
       def virtual_columns
