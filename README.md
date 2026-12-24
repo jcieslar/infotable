@@ -1167,6 +1167,7 @@ document.addEventListener("infotable:row-updated", (event) => console.log(event.
 3. `authorize_edit` (403). Rows it refuses render without edit controls, so it runs once per shown row: keep it cheap, or preload what it needs in the `query`.
 4. Only the editable columns' attributes are accepted (only the edited cell's for an inline edit); everything else in the request is dropped. Never make an ownership or role column editable unless `authorize_edit` and your model guard it.
 5. A select takes only one of its `options` (a Proc is run again for the save, in the same view context as for the form), and blank only where the select offers a blank option (the attribute is empty and the select is not `required`). Any other value is a 422 with an error on the attribute ("is not included in the list") and nothing is saved.
+6. A number its column cannot hold (an integer past the column's size, a decimal past its precision: `numeric(8,2)` on PostgreSQL holds less than 10^6) is a 422 with "is invalid" on the attribute, and nothing is saved.
 
 These checks guard the form, not your data: keep the model's own validations (`inclusion`, `numericality`, `presence`...), because other code paths write the same records.
 

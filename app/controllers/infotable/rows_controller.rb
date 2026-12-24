@@ -83,14 +83,25 @@ module Infotable
       false
     end
 
-    # A number too large for its column (age=1e30) fails the save with an error on that attribute
+    # A number too large for its column fails the save with an error on that attribute: Active Model
+    # refuses an integer past the column's size (age=1e30), the database a decimal past its precision
+    # (numeric(8,2) holds less than 10^6). Nothing is saved; an attribute neither explains (an
+    # on_update that sets other columns) leaves the form's general error.
     def save(attributes)
       @table_class.update_record(@record, attributes, self)
-    rescue ActiveModel::RangeError
-      attributes.each_key do |name|
-        @record.errors.add(name, :invalid) unless @record.class.type_for_attribute(name).serializable?(@record.read_attribute(name))
-      end
+    rescue ActiveModel::RangeError, ActiveRecord::RangeError
+      attributes.each_key { |name| @record.errors.add(name, :invalid) if out_of_range?(name) }
       false
+    end
+
+    def out_of_range?(name)
+      value = @record.read_attribute(name)
+      return true unless @record.class.type_for_attribute(name).serializable?(value)
+
+      column = @record.class.columns_hash[name.to_s]
+      return false unless column&.type == :decimal && column.precision && value.is_a?(Numeric)
+
+      value.abs >= BigDecimal(10)**(column.precision - column.scale.to_i)
     end
 
     # The row re-read through the table's query (computed columns change too), or removed when
