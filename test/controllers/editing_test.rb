@@ -234,4 +234,25 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-record-id]", 0
     assert_select "button[data-infotable-edit-row]", 0
   end
+
+  test "the host page wires the editor controller, the keyboard hint and the dialog for the modes in use" do
+    get "/editing"
+    wrappers = doc.css("[data-controller~='infotable--editor']").index_by { _1["data-infotable--table-name-value"] }
+
+    users = wrappers.fetch("editable_users_table")
+    assert_equal "/infotable/tables/editable_users_table/rows/__ID__/edit", users["data-infotable--editor-edit-url-value"]
+    assert_equal "editable_users_table_inline_editor", users["data-infotable--editor-inline-frame-value"]
+    assert_match "keydown->infotable--editor#keydown", users["data-action"]
+    assert users.at_css("#editable_users_table_edit_hint[hidden]")
+    assert_nil users.at_css("dialog"), "inline-only: no dialog"
+
+    posts = wrappers.fetch("editable_posts_table")
+    dialog = posts.at_css("dialog[data-infotable--editor-target=dialog]")
+    assert_equal "editable_posts_table_row_editor_title", dialog["aria-labelledby"]
+    assert dialog.at_css("turbo-frame#editable_posts_table_row_editor[data-infotable--editor-target=modalFrame]")
+    assert_nil posts.at_css("#editable_posts_table_edit_hint"), "modal-only: no inline hint"
+
+    get "/users"
+    assert_empty doc.css("[data-controller~='infotable--editor'], dialog")
+  end
 end
