@@ -26,6 +26,8 @@ module Infotable
       table thead th th_bg header_padding
       row td cell_padding text_size pinned_cell
       pagination pagination_text pagination_select page_link page_current page_nav page_nav_disabled
+      editable_cell cell_editor editor_error row_edit_button
+      dialog dialog_title form_label form_input button_primary
     ].freeze
 
     # `row_size` on a table replaces these slots of its theme
@@ -71,7 +73,16 @@ module Infotable
         page_link: "w-10 h-10 text-sm font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 hover:border-gray-400 transition-all",
         page_current: "w-10 h-10 text-sm font-semibold rounded-lg bg-gray-200 text-gray-600 border border-gray-300",
         page_nav: "px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all",
-        page_nav_disabled: "px-3 py-2 text-sm font-medium text-gray-400 bg-gray-100 border border-gray-200 rounded-lg"
+        page_nav_disabled: "px-3 py-2 text-sm font-medium text-gray-400 bg-gray-100 border border-gray-200 rounded-lg",
+        editable_cell: "cursor-text hover:bg-indigo-50/60 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-500",
+        cell_editor: "-my-1 rounded-md border-0 bg-white px-2 py-1 text-sm text-gray-900 shadow-sm ring-1 ring-inset ring-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 aria-[invalid=true]:ring-red-500",
+        editor_error: "rounded-md bg-white px-2 py-1 text-xs font-medium text-red-700 shadow-md ring-1 ring-red-200",
+        row_edit_button: "rounded-md p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors",
+        dialog: "w-full max-w-lg rounded-xl bg-white p-6 text-gray-900 shadow-2xl ring-1 ring-gray-200 backdrop:bg-gray-900/40",
+        dialog_title: "text-lg font-semibold text-gray-900",
+        form_label: "text-sm font-medium text-gray-700",
+        form_input: "mt-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 aria-[invalid=true]:border-red-500",
+        button_primary: "px-4 py-2 border border-indigo-600 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
       }),
 
       # Dense data grid: small text, tight cells, hairline rules, small uppercase header, no shadow
@@ -98,7 +109,16 @@ module Infotable
         page_link: "min-w-7 h-7 px-1.5 text-xs font-medium rounded-md text-gray-700 bg-white border border-gray-300 hover:bg-gray-50",
         page_current: "min-w-7 h-7 px-1.5 text-xs font-semibold rounded-md bg-gray-800 text-white border border-gray-800",
         page_nav: "h-7 px-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50",
-        page_nav_disabled: "h-7 px-2 text-xs font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-md"
+        page_nav_disabled: "h-7 px-2 text-xs font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-md",
+        editable_cell: "cursor-text hover:bg-indigo-50 focus:outline-1 focus:-outline-offset-1 focus:outline-indigo-500",
+        cell_editor: "-my-0.5 rounded-sm border-0 bg-white px-1.5 py-0.5 text-xs/4 text-gray-900 ring-1 ring-inset ring-indigo-500 focus:outline-none aria-[invalid=true]:ring-red-500",
+        editor_error: "rounded-sm bg-white px-1.5 py-0.5 text-[11px]/4 font-medium text-red-700 shadow ring-1 ring-red-300",
+        row_edit_button: "rounded p-0.5 text-gray-400 hover:text-gray-900 hover:bg-gray-100 focus:outline-none focus:ring-1 focus:ring-indigo-500",
+        dialog: "w-full max-w-md rounded-lg bg-white p-4 text-gray-900 shadow-xl ring-1 ring-gray-300 backdrop:bg-gray-900/30",
+        dialog_title: "text-sm font-semibold text-gray-900",
+        form_label: "text-xs font-medium text-gray-600",
+        form_input: "mt-0.5 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 aria-[invalid=true]:border-red-500",
+        button_primary: "px-2.5 py-1 border border-gray-800 rounded-md text-xs font-medium text-white bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-colors"
       }),
 
       # Readability first: larger text and line height, roomy cells, zebra rows instead of rules,
@@ -126,7 +146,16 @@ module Infotable
         page_link: "min-w-11 h-11 px-3 text-base font-medium rounded-lg text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 hover:border-gray-400 transition-all",
         page_current: "min-w-11 h-11 px-3 text-base font-semibold rounded-lg bg-indigo-600 text-white border border-indigo-600",
         page_nav: "h-11 px-4 text-base font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:border-gray-400 transition-all",
-        page_nav_disabled: "h-11 px-4 text-base font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg"
+        page_nav_disabled: "h-11 px-4 text-base font-medium text-gray-400 bg-gray-50 border border-gray-200 rounded-lg",
+        editable_cell: "cursor-text hover:bg-indigo-100/60 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-500",
+        cell_editor: "-my-1.5 rounded-lg border-0 bg-white px-3 py-1.5 text-base/7 text-gray-900 shadow-sm ring-1 ring-inset ring-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 aria-[invalid=true]:ring-red-500",
+        editor_error: "rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-red-700 shadow-lg ring-1 ring-red-200",
+        row_edit_button: "rounded-lg p-1.5 text-gray-500 hover:text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors",
+        dialog: "w-full max-w-xl rounded-2xl bg-white p-8 text-gray-900 shadow-2xl ring-1 ring-gray-200 backdrop:bg-gray-900/50",
+        dialog_title: "text-2xl font-semibold tracking-tight text-gray-900",
+        form_label: "text-base font-medium text-gray-800",
+        form_input: "mt-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 aria-[invalid=true]:border-red-500",
+        button_primary: "px-5 py-2.5 border border-indigo-600 rounded-lg text-base font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
       })
     }.freeze
 
