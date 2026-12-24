@@ -47,7 +47,9 @@ class EditingTest < ApplicationSystemTestCase
 
     find("##{USERS}_inline_editor select[name='row[status]']").select("pending")
 
-    assert_selector "tr#user_#{@alice.id} td[data-column-name=status]", text: "pending"
+    # the open select lists "pending" too: wait for the re-rendered row
+    assert_no_selector "##{USERS}_inline_editor"
+    assert_equal "Pending", cell(@alice, :status).text.strip
     assert_equal "pending", @alice.reload.status
   end
 
