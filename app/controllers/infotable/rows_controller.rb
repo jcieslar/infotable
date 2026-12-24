@@ -18,7 +18,7 @@ module Infotable
 
     def update
       attributes = row_params
-      if options_valid?(attributes) && @table_class.update_record(@record, attributes, self)
+      if options_valid?(attributes) && save(attributes)
         render turbo_stream: row_stream
       else
         @record.errors.add(:base, t("infotable.editing.not_saved")) if @record.errors.empty?
@@ -79,6 +79,16 @@ module Infotable
       return true if @record.errors.empty?
 
       @record.assign_attributes(attributes.except(*@record.errors.attribute_names))
+      false
+    end
+
+    # A number too large for its column (age=1e30) fails the save with an error on that attribute
+    def save(attributes)
+      @table_class.update_record(@record, attributes, self)
+    rescue ActiveModel::RangeError
+      attributes.each_key do |name|
+        @record.errors.add(name, :invalid) unless @record.class.type_for_attribute(name).serializable?(@record.read_attribute(name))
+      end
       false
     end
 

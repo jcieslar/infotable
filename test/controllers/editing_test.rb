@@ -200,6 +200,24 @@ class EditingEndpointTest < ActionDispatch::IntegrationTest
     assert_equal [ "", "active", "inactive" ], select.css("option").map { _1["value"] }, "a required select keeps its blank placeholder"
   end
 
+  test "a number too large for its column is an error on the attribute, inline and in the modal form" do
+    json = STREAM.merge("Content-Type" => "application/json")
+
+    patch row_path(@alice), params: { column: "age", row: { age: 1e30 } }.to_json, headers: json
+
+    assert_response :unprocessable_entity
+    assert_equal 30, @alice.reload.age
+    assert_equal "Age is invalid", doc.at_css("turbo-frame#edit_users_table_inline_editor [role=alert]").text.strip
+
+    patch row_path(@alice), params: { row: { name: "Al", age: 1e30 } }.to_json, headers: json
+
+    assert_response :unprocessable_entity
+    assert_equal [ "Alice", 30 ], [ @alice.reload.name, @alice.age ], "nothing is saved"
+    form = doc.at_css("turbo-frame#edit_users_table_row_editor form")
+    assert_equal [ "Age is invalid" ], form.css("p[role=alert]").map { _1.text.strip }
+    assert_equal "Al", form.at_css("input[name='row[name]']")["value"]
+  end
+
   test "on_update decides how the row is saved" do
     patch row_path(@alice, table: "custom_save_table"),
           params: { column: "name", company_from_request: "From request", row: { name: "shout", company: "Evil Corp" } }, headers: STREAM
