@@ -14,10 +14,12 @@ window.Stimulus = application
 import TableController from "controllers/infotable/table_controller"
 import DrawerController from "controllers/infotable/drawer_controller"
 import EditorController from "controllers/infotable/editor_controller"
+import KeyboardController from "controllers/infotable/keyboard_controller"
 
 application.register("infotable--table", TableController)
 application.register("infotable--drawer", DrawerController)
 application.register("infotable--editor", EditorController)
+application.register("infotable--keyboard", KeyboardController)
 
 console.log("InfoTable Dummy App loaded!")
 console.log("Stimulus controllers registered:", Array.from(application.router.modulesByIdentifier.keys()))

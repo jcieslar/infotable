@@ -178,9 +178,11 @@ module Infotable
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -207,9 +209,11 @@ application.register("infotable--editor", InfoTableEditorController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/application.js", js_content
@@ -247,9 +251,11 @@ import InfoTableEditorController from "infotable/controllers/editor_controller"
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -276,9 +282,11 @@ application.register("infotable--editor", InfoTableEditorController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/application.js", js_content
@@ -313,9 +321,11 @@ import InfoTableEditorController from "infotable/controllers/editor_controller"
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 application.register("infotable--table", InfoTableTableController)
 application.register("infotable--drawer", InfoTableDrawerController)
 application.register("infotable--editor", InfoTableEditorController)
+application.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/controllers/index.js", js_content
@@ -342,9 +352,11 @@ application.register("infotable--editor", InfoTableEditorController)
 import InfoTableTableController from "infotable/controllers/table_controller"
 import InfoTableDrawerController from "infotable/controllers/drawer_controller"
 import InfoTableEditorController from "infotable/controllers/editor_controller"
+import InfoTableKeyboardController from "infotable/controllers/keyboard_controller"
 #{application_var}.register("infotable--table", InfoTableTableController)
 #{application_var}.register("infotable--drawer", InfoTableDrawerController)
 #{application_var}.register("infotable--editor", InfoTableEditorController)
+#{application_var}.register("infotable--keyboard", InfoTableKeyboardController)
             JS
 
             append_to_file "app/javascript/application.js", js_content

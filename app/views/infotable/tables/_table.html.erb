@@ -37,7 +37,9 @@
   export_url = Infotable::Engine.routes.url_helpers.table_export_path(export_params.compact)
 %>
 <% editing = table_class.inline_editing? || table_class.modal_editing? %>
-<div class="w-full relative overflow-hidden scheme-light" data-controller="infotable--table infotable--drawer<%= " infotable--editor" if editing %>"<% if editing %> <%= tag.attributes(infotable_editor_attributes(table_name, table_class, theme)) %><% end %> data-infotable--table-name-value="<%= table_name %>" data-infotable--table-url-state-value="<%= table_class.url_state? %>" data-infotable--table-resizable-value="<%= table_class.resizable_columns? %>" data-resize-label="<%= t('infotable.table.resize_column') %>"<% if table_class.checkbox_enabled? %> data-infotable--table-ids-url-value="<%= Infotable::Engine.routes.url_helpers.table_ids_path(table_name: table_name) %>"<% end %>>
+<% wrapper_data = editing ? infotable_editor_attributes(table_name, table_class, theme)[:data] : {} %>
+<% wrapper_data[:action] = [ wrapper_data[:action], "keydown->infotable--keyboard#keydown focusin->infotable--keyboard#focusin infotable:row-updated->infotable--keyboard#reset" ].compact.join(" ") %>
+<div class="w-full relative overflow-hidden scheme-light" data-controller="infotable--table infotable--drawer<%= " infotable--editor" if editing %> infotable--keyboard" <%= tag.attributes(data: wrapper_data) %> data-infotable--table-name-value="<%= table_name %>" data-infotable--table-url-state-value="<%= table_class.url_state? %>" data-infotable--table-resizable-value="<%= table_class.resizable_columns? %>" data-resize-label="<%= t('infotable.table.resize_column') %>"<% if table_class.checkbox_enabled? %> data-infotable--table-ids-url-value="<%= Infotable::Engine.routes.url_helpers.table_ids_path(table_name: table_name) %>"<% end %>>
   <div class="<%= theme[:container] %> relative<%= " flex" if rail %>" style="overflow: hidden;">
    <div class="<%= rail ? "flex-1 min-w-0" : "w-full" %>">
     <%# Header section with controls (hidden with `toolbar :rail`) %>
@@ -58,6 +60,7 @@
                    value="<%= initial_state[:search] %>"
                    placeholder="<%= t('infotable.search.placeholder') %>"
                    aria-label="<%= t('infotable.search.label') %>"
+                   aria-keyshortcuts="/"
                    data-action="input->infotable--table#search"
                    class="w-full sm:w-56 <%= theme[:search] %>">
           <% end %>
@@ -125,7 +128,7 @@
     <%# Main content frame %>
     <turbo-frame id="<%= table_name %>_content"
                  src="<%= infotable_table_path(initial_state.merge(table_name: table_name)) %>"
-                 data-action="turbo:frame-load->infotable--table#handleFrameLoad">
+                 data-action="turbo:frame-load->infotable--table#handleFrameLoad turbo:frame-load->infotable--keyboard#reset">
       <%# Loading state %>
       <div class="flex items-center justify-center py-16">
         <div class="text-center">

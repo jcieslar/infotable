@@ -14,7 +14,7 @@
     <% if @records.any? %>
       <%# Table %>
       <%# The table controller adds the theme's pinned_cell classes to the cells of pinned columns %>
-      <table class="min-w-full <%= theme[:table] %>" data-pinned-cell-class="<%= theme[:pinned_cell] %>">
+      <table class="min-w-full <%= theme[:table] %>" data-pinned-cell-class="<%= theme[:pinned_cell] %>" data-row-focus-class="<%= theme[:row_focus] %>">
           <thead class="<%= theme[:thead] %>">
             <tr>
               <% if @table_class.checkbox_enabled? %>

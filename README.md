@@ -15,6 +15,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - 🚀 **Rails 8+ ready** - Built for modern Rails applications
 - 🌍 **i18n Support** - English, Polish, German, French, Spanish, Greek and Italian translations included
 - ✏️ **Editing** - Edit cells in place or rows in a dialog, saved with Turbo Streams; see [Editing](#editing)
+- ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
@@ -622,7 +623,8 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `th`, `th_bg`, `header_padding` | Header labels, header cell background (also behind the select-all checkbox), header cell padding |
 | `row` | Each `<tr>`: rules, hover, stripes |
 | `td`, `cell_padding`, `text_size` | Body cells: color, padding, text size |
-| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes) |
+| `pinned_cell` | Classes a pinned column's cells get: an opaque background that follows the row (hover, stripes, keyboard focus) |
+| `row_focus` | A row focused from the keyboard (`focus-visible:` classes; the [keyboard controller](#keyboard-navigation) adds them to the rows) |
 | `scope_bar`, `scope_tab`, `scope_tab_active`, `scope_count` | The [scope tabs](#scope-tabs): the bar, a tab, the current tab, the row count in a tab |
 | `footer`, `footer_label` | Footer total cells (an opaque background: the footer sticks over the rows) and the "Sum" / "Avg" label of a total |
 | `pagination`, `pagination_text`, `pagination_select` | The pagination bar, its texts and the rows-per-page select |
@@ -1036,6 +1038,21 @@ Users can also pin/unpin columns via the UI.
 ### Sticky Header
 
 Table headers remain visible while scrolling through table content.
+
+### Keyboard navigation
+
+Every table can be used from the keyboard. Tab reaches one row (the rest are skipped, so the table is a single stop); then:
+
+| Key | On a row | On an editable cell |
+|-----|----------|---------------------|
+| Up / Down | Previous / next row | Same column in the previous / next row |
+| Home / End, PageUp / PageDown | First / last row, a screenful up / down | |
+| Right / Left | Into the row's first editable cell | Next / previous editable cell (Left from the first goes back to the row) |
+| Enter | Follows the `row_link`, or fires `infotable:row-click` (`row_click`); Ctrl/Cmd+Enter opens the link in a new tab | Edits the cell (F2 too, see [Editing](#editing)) |
+| Space | Ticks the row's checkbox | |
+| Escape | Leaves the table | Back to the row |
+
+`/` anywhere in the table (outside a field) jumps to the search box, opening the drawer with `toolbar :rail`; Escape there goes back to the row you were on. The focused row is outlined with the theme's `row_focus` [slot](#slots); the row stays clear of the sticky header and footer as it scrolls into view. The `infotable--keyboard` Stimulus controller does this; the installer registers it (manual setups: see [Installation](#installation)).
 
 ### Export to CSV
 
