@@ -46,6 +46,13 @@ class ActiveFiltersTest < ActionView::TestCase
     assert_equal [ "2024-01-01 – 2024-02-01" ], texts({ "created_at" => { "from" => "2024-01-01", "to" => "2024-02-01" } })
   end
 
+  test "a date preset chip shows the preset's name" do
+    assert_equal [ "Last 7 days" ], texts({ "created_at" => { "op" => "last_7_days" } })
+    assert_equal [ "This month" ], texts({ "created_at" => { "op" => "this_month", "value" => "ignored" } })
+    I18n.with_locale(:pl) { assert_equal [ "Wczoraj" ], texts({ "created_at" => { "op" => "yesterday" } }) }
+    assert_empty texts({ "created_at" => { "op" => "next_decade" } })
+  end
+
   test "select values are listed, several joined" do
     assert_equal [ "active" ], texts({ "status" => { "value" => "active" } })
     assert_equal [ "active, pending" ], texts({ "status" => { "value" => [ "active", "", "pending" ] } })
@@ -63,6 +70,13 @@ class ActiveFiltersTest < ActionView::TestCase
       chips({ "status" => [ "active", "pending", "inactive", "gone" ] }, table: table).map { _1[:text] }
     assert_equal 0, calls, "options are not loaded for a filter that is not used"
     assert_equal [ "Thirty" ], chips({ "age" => { "value" => "30" } }, table: table).map { _1[:text] }
+  end
+
+  test "a not_in select chip says is not" do
+    assert_equal [ "Is not active" ], texts({ "status" => { "op" => "not_in", "value" => "active" } })
+    assert_equal [ "Is not active, pending" ], texts({ "status" => { "op" => "not_in", "value" => %w[active pending] } })
+    assert_equal [ "active" ], texts({ "status" => { "op" => "in", "value" => "active" } })
+    assert_empty texts({ "status" => { "op" => "not_in", "value" => "" } })
   end
 
   test "chips carry the column name, type and label for removal" do

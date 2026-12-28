@@ -48,6 +48,7 @@ class AuthorsTable < Infotable::Base
     filterable: true,
     filter_type: :select,
     filter_options: -> { Author.distinct.pluck(:country).compact.sort },
+    filter_multi_select: true,
     visible: true
 
   column :verified,
