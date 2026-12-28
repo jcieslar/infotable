@@ -24,7 +24,7 @@ module Infotable
 
     class DescribeDsl < ::MCP::Tool
       tool_name "describe_dsl"
-      description "The table DSL of the installed infotable version: column options, types, filters, formatters, settings. The full guide is the infotable://readme resource."
+      description "The table DSL of the installed infotable version: column options, types, filters, formatters, settings, and the test helpers (run_infotable). The full guide is the infotable://readme resource."
       input_schema(properties: {})
       annotations(read_only_hint: true)
 

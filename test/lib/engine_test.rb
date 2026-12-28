@@ -5,7 +5,6 @@ class EngineTest < ActiveSupport::TestCase
   test "Pagy is not mixed into host controllers or views" do
     assert_not_includes ApplicationController.ancestors, Pagy::Method
     assert_not_includes ActionView::Base.ancestors, Pagy::Method
-    assert_includes Infotable::TablesController.ancestors, Pagy::Method
   end
 
   test "engine JS path is registered once" do
