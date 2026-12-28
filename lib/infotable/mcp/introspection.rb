@@ -31,7 +31,7 @@ module Infotable
         {
           class: table.name,
           model: (table.base_query.model.name rescue nil),
-          columns: table.columns.map { |col| col.slice(:name, :type, :sortable, :searchable, :filterable, :filter_type, :visible, :pinned).compact },
+          columns: table.columns.map { |col| col.slice(:name, :type, :sortable, :searchable, :filterable, :filter_type, :association, :visible, :pinned).compact },
           per_page: table.pagination_settings[:per_page],
           default_sort: table.sort_settings.presence,
           toolbar: table.toolbar_mode,
@@ -56,6 +56,9 @@ module Infotable
           column_options: Infotable::Base::COLUMN_OPTIONS,
           column_types: Infotable::Generators::TableGenerator::TYPE_MAP.values.map { _1[:type] }.uniq + %i[badge currency percent link avatar action],
           filter_types: %i[text boolean number date select],
+          select_filter_ops: %w[in not_in], # filters[col][op]; blank is in
+          date_presets: Infotable::DatePresets.names, # filters[col][op] of a date filter, resolved in Time.zone per request
+          association: { value: "true, or a Hash of options", options: Infotable::Association::OPTIONS, label_guess: Infotable::Association::LABELS },
           formatters: Infotable::Formatters.built_in.keys,
           toolbar_modes: %i[header rail],
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
@@ -91,15 +94,16 @@ module Infotable
         columns = model.column_names.reject { Infotable::Generators::TableGenerator::SENSITIVE.match?(_1) }
         enums = model.defined_enums.keys
         sort = columns.include?("created_at") ? "created_at:desc" : "#{model.primary_key}:asc"
-        belongs_to = model.reflect_on_all_associations(:belongs_to).map(&:name)
+        belongs_to, polymorphic = model.reflect_on_all_associations(:belongs_to).partition { !_1.polymorphic? }.map { |list| list.map(&:name) }
         numeric = model.columns.select { %i[integer bigint float decimal].include?(_1.type) }.map(&:name) - [ model.primary_key ] - columns.grep(/_id\z/)
 
         {
           model: model.name,
           notes: [
             ("enum columns (#{enums.join(', ')}) become badges with a select filter" if enums.any?),
-            ("belongs_to #{belongs_to.join(', ')}: generated as a commented hint, a column needs a join" if belongs_to.any?),
-            "foreign keys and sensitive columns (password, token...) are left out"
+            ("belongs_to #{belongs_to.join(', ')}: generated as `association: true` columns (the associated record's name, a select filter of the records the rows point at)" if belongs_to.any?),
+            ("polymorphic belongs_to #{polymorphic.join(', ')}: generated as a commented hint" if polymorphic.any?),
+            "sensitive columns (password, token...) are left out"
           ].compact,
           questions: [
             { param: "only", ask: "Which columns?", choices: columns, default: "all of the choices" },

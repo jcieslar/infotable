@@ -56,6 +56,7 @@ de:
       all: "Alle"
       multi_select_hint: "Strg/Cmd gedrückt halten, um mehrere auszuwählen"
       options_truncated: "Die ersten %{shown} von %{total} Optionen werden angezeigt"
+      options_truncated_first: "Die ersten %{shown} Optionen werden angezeigt"
       boolean:
         "true": "Wahr"
         "false": "Falsch"
@@ -82,6 +83,18 @@ de:
         "on": "Am"
         before: "Vor"
         after: "Nach"
+      quick_picks: "Schnellauswahl"
+      date_presets:
+        today: "Heute"
+        yesterday: "Gestern"
+        last_7_days: "Letzte 7 Tage"
+        last_30_days: "Letzte 30 Tage"
+        this_month: "Dieser Monat"
+        last_month: "Letzter Monat"
+        this_year: "Dieses Jahr"
+      select_ops:
+        in: "Ist"
+        not_in: "Ist nicht"
 
     formatters:
       ago: "vor %{time}"

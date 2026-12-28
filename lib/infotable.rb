@@ -12,8 +12,10 @@ module Infotable
   end
 
   # Autoload core components
+  autoload :Association, "infotable/association"
   autoload :Base, "infotable/base"
   autoload :Batches, "infotable/batches"
+  autoload :DatePresets, "infotable/date_presets"
   autoload :FilterProcessor, "infotable/filter_processor"
   autoload :BatchAction, "infotable/batch_action"
   autoload :BatchSelection, "infotable/batch_action"

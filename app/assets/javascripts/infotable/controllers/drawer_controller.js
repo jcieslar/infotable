@@ -425,7 +425,9 @@ export default class extends Controller {
         break
 
       case 'select':
-        // Clear select value (single or multi)
+        // Back to "is", then clear the value (single or multi)
+        const selectOp = field('op')
+        if (selectOp) selectOp.value = ''
         const selectInput = field('value')
         if (selectInput) {
           if (selectInput.multiple) {
@@ -473,14 +475,28 @@ export default class extends Controller {
     })
   }
 
+  // Date filters: a quick pick sets the operator to its preset; picking it again goes back to the range
+  pickDatePreset(event) {
+    const button = event.currentTarget
+    const select = button.closest("[data-range-container]")?.querySelector("select[data-range-op]")
+    if (!select) return
+
+    select.value = select.value === button.dataset.rangePreset ? "" : button.dataset.rangePreset
+    select.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
   // Number and date filters: the operator decides between from/to inputs, one value input, or none
+  // (empty checks and date presets)
   syncRangeOps() {
     this.element.querySelectorAll("select[data-range-op]").forEach(select => {
       const container = select.closest("[data-range-container]")
       if (!container) return
 
       const op = select.value
-      const mode = op === "" ? "range" : (op === "is_empty" || op === "is_not_empty") ? "none" : "single"
+      const presets = container.querySelectorAll("[data-range-preset]")
+      presets.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.rangePreset === op)))
+      const preset = Array.from(presets).some(button => button.dataset.rangePreset === op)
+      const mode = op === "" ? "range" : (op === "is_empty" || op === "is_not_empty" || preset) ? "none" : "single"
 
       container.querySelectorAll("[data-range-fields]").forEach(group => {
         const visible = group.dataset.rangeFields === mode

@@ -3,7 +3,7 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate association].freeze
 
     EDIT_MODES = %i[inline modal both].freeze
 
@@ -356,16 +356,29 @@ module Infotable
           filter_multi_select: options.fetch(:filter_multi_select, false),
           width: width
         }
+        apply_association(column_definition, options[:association]) if options[:association]
         column_definition[:editor] = Infotable::Editor.build(column_definition, options[:editable]) if options[:editable]
         column_definition[:aggregate] = parse_aggregate(column_definition, options[:aggregate]) if options[:aggregate]
         @table_columns << column_definition
       end
 
+      # `association:` (see Infotable::Association): a select filter on the foreign key, the
+      # association preloaded for the cells
+      def apply_association(column, value)
+        column[:association] = Infotable::Association.parse(column[:name], value)
+        column[:filter_type] ||= :select
+        column[:includes] ||= column[:association][:name]
+        return if column[:filter_type].to_sym == :select
+
+        raise ArgumentError, "column :#{column[:name]}: an association: column filters with filter_type: :select"
+      end
+      private :apply_association
+
       def parse_aggregate(column, function)
         where = "column :#{column[:name]}"
         raise ArgumentError, "#{where}: aggregate: must be one of #{AGGREGATES.join(', ')} (got #{function.inspect})" unless AGGREGATES.include?(function)
-        if column[:sql].blank? && !column[:virtual] && (column[:value] || %i[action actions].include?(column[:type]))
-          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value: or action column needs sql: (the expression to aggregate)"
+        if column[:sql].blank? && !column[:virtual] && (column[:value] || column[:association] || %i[action actions].include?(column[:type]))
+          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value:, association: or action column needs sql: (the expression to aggregate)"
         end
 
         function
@@ -778,6 +791,7 @@ module Infotable
       # Raw cell value of a record for a column (value: proc, attribute or association)
       def cell_value(record, column)
         return column[:value].call(record) if column[:value]
+        return Infotable::Association.new(record.class, column).label_of(record) if column[:association]
 
         name = column[:name]
         # A defined reader is called directly: `try` asks Active Record's respond_to? first, which

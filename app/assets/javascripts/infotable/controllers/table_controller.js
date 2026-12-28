@@ -269,7 +269,9 @@ export default class extends Controller {
     const names = new Set(Array.from(state.keys()).filter(key => key.startsWith("filters[")))
     names.forEach(name => {
       const values = state.getAll(name)
-      form.querySelectorAll(`[name="${CSS.escape(name)}"]`).forEach(control => {
+      // Links from before 1.9 carry a multi-select as filters[name][] (now filters[name][value][])
+      const controlName = /^filters\[[^\]]+\]\[\]$/.test(name) ? name.replace(/\[\]$/, "[value][]") : name
+      form.querySelectorAll(`[name="${CSS.escape(controlName)}"]`).forEach(control => {
         if (control.tagName === "SELECT" && control.multiple) {
           Array.from(control.options).forEach(option => { option.selected = values.includes(option.value) })
         } else if (control.type === "checkbox" || control.type === "radio") {
