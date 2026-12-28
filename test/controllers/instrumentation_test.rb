@@ -38,6 +38,20 @@ class InstrumentationTest < ActionDispatch::IntegrationTest
     assert_empty events("export.infotable") { get "/infotable/tables/limited_export_table/export.csv" }
   end
 
+  test "batch.infotable: a handler batch action, with the rows it ran on and the rows selected" do
+    author = Author.create!(name: "A")
+    draft = Post.create!(author: author, title: "Draft", status: "draft", views_count: 0)
+    published = Post.create!(author: author, title: "Published", status: "published", views_count: 0)
+
+    ran = events("batch.infotable") do
+      post "/infotable/tables/batch_posts_table/batch_actions/publish", params: { ids: [ draft.id, published.id ] }.to_json,
+           headers: { "Content-Type" => "application/json", "Accept" => "text/vnd.turbo-stream.html, text/html" }
+    end
+
+    assert_response :success
+    assert_equal [ { table: "BatchPostsTable", action: :publish, rows: 1, selected: 2 } ], ran.map(&:payload)
+  end
+
   test "update.infotable: a row edit, saved or not" do
     alice = User.find_by!(name: "Alice Smith")
     stream = { "Accept" => "text/vnd.turbo-stream.html, text/html" }

@@ -40,8 +40,10 @@ module Infotable
 
     # A handler's String is the message, { alert: "..." } (or notice:) picks its kind too; anything
     # else gives "Label: N rows". Rows the action's `if:` refused are counted after it.
+    # Instrumented as batch.infotable (payload: table, action, rows (the handler's), selected).
     def run(target, values)
-      result = @action.call(target.records, values, self)
+      payload = { table: @table_class.name, action: @action.name, rows: target.size, selected: target.selected }
+      result = ActiveSupport::Notifications.instrument("batch.infotable", payload) { @action.call(target.records, values, self) }
       kind, message = result.symbolize_keys.slice(:notice, :alert).first if result.is_a?(Hash)
       message = result if result.is_a?(String)
       message ||= t("infotable.batch.done", label: @action.label, count: target.size)

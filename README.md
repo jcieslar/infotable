@@ -21,7 +21,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ☑️ **Batch actions** - Run by the engine (`handler:`) or your endpoint (`url:`), per-row `if:`, a dialog with `fields:`, any number of rows; see [Batch actions](#batch-actions)
 - 🔗 **Association columns** - `column :author, association: true` shows, sorts, searches and filters a `belongs_to` with no join or `filter_options` to write; see [Association columns](#association-columns)
 - 📤 **Export** - CSV, Excel (XLSX) and JSON of every matching row, streamed, with a row limit and an audit hook; see [Export](#export-csv-excel-json)
-- 📈 **Instrumentation** - `ActiveSupport::Notifications` events for page loads, exports and edits; see [Instrumentation](#instrumentation)
+- 📈 **Instrumentation** - `ActiveSupport::Notifications` events for page loads, exports, edits and batch actions; see [Instrumentation](#instrumentation)
 - 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
@@ -1415,6 +1415,7 @@ InfoTable publishes `ActiveSupport::Notifications` events, so your logs, APM or 
 | `query.infotable` | A page of rows loads (the table, a page change, sort, filters, infinite scroll). The duration covers the count and the page's rows, not footer totals or scope tab counts. | `table` (class name), `rows` (on the page), `total` (matching rows, `nil` for a `countless` table), `page`, `per_page` |
 | `export.infotable` | An export file is written, from its first row to its last. Published once the last chunk is written, so the duration is the whole download as the server produced it. | `table`, `format` (`:csv`, `:xlsx`, `:json`), `rows` (written) |
 | `update.infotable` | A row edit is saved or refused. | `table`, `id` (the record's), `attributes` (names of the attributes sent, no values), `saved` (`true` or `false`) |
+| `batch.infotable` | A `handler:` batch action runs; the duration is the handler's. | `table`, `action` (its name), `rows` (the rows the handler got), `selected` (the rows the user selected, those the action's `if:` refused included) |
 
 ```ruby
 # config/initializers/infotable.rb
@@ -1427,7 +1428,7 @@ ActiveSupport::Notifications.subscribe("export.infotable") do |event|
 end
 ```
 
-Subscribers run in the request's thread, so `Current` attributes (your `Current.user`) are set. Batch actions have no event: they post to your app's own routes.
+Subscribers run in the request's thread, so `Current` attributes (your `Current.user`) are set. A `url:` batch action has no event: it posts to your app's own route.
 
 ## MCP Server (AI assistants)
 
