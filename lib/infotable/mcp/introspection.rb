@@ -67,7 +67,7 @@ module Infotable
           toolbar_modes: %i[header rail],
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
                              toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions batch_action authorize export_columns
-                             table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
+                             table_title table_subtitle table_height table_min_height table_max_height show_filters_button nil_value empty_value edit_mode authorize_edit on_update
                              scope scope_counts theme_switcher row_detail live_updates export_formats max_export_rows on_export],
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
