@@ -38,6 +38,14 @@ class McpTest < ActiveSupport::TestCase
     assert_includes dsl["generate_table_options"], "per_page"
   end
 
+  test "describe_dsl lists the test helpers" do
+    helpers = payload(call(Infotable::Mcp::DescribeDsl))["test_helpers"]
+
+    assert_equal "infotable/test_helpers", helpers["require"]
+    assert_equal %w[assert_infotable_includes assert_infotable_excludes].sort, helpers["assertions"].sort
+    assert_includes helpers["result"], "scope_counts"
+  end
+
   test "describe_dsl lists the themes and their slots" do
     dsl = payload(call(Infotable::Mcp::DescribeDsl))
 

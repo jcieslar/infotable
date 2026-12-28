@@ -1,4 +1,5 @@
 require "generators/infotable/table/table_generator"
+require "infotable/test_helpers"
 
 module Infotable
   module Mcp
@@ -66,7 +67,13 @@ module Infotable
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
           aggregates: Infotable::Base::AGGREGATES,
           batch_action_options: { required: %i[url], optional: %i[label method confirm color], methods: Infotable::BatchActions::METHODS, colors: Infotable::BatchActions::COLORS },
-          generate_table_options: Infotable::Generators::TableGenerator.class_options.keys
+          generate_table_options: Infotable::Generators::TableGenerator.class_options.keys,
+          test_helpers: {
+            require: "infotable/test_helpers", include: "Infotable::TestHelpers",
+            run: "run_infotable(TableClass, search:, filters:, sort:, scope:, page:, per_page:, as: user)",
+            assertions: Infotable::TestHelpers.public_instance_methods.grep(/\Aassert_/),
+            result: Infotable::TestHelpers::Result.public_instance_methods(false)
+          }
         }
       end
 
