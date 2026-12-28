@@ -56,6 +56,7 @@ it:
       all: "Tutti"
       multi_select_hint: "Tieni premuto Ctrl/Cmd per selezionarne più di uno"
       options_truncated: "Mostrate le prime %{shown} opzioni su %{total}"
+      options_truncated_first: "Mostrate le prime %{shown} opzioni"
       boolean:
         "true": "Vero"
         "false": "Falso"
@@ -82,6 +83,18 @@ it:
         "on": "Il"
         before: "Prima del"
         after: "Dopo il"
+      quick_picks: "Scelte rapide"
+      date_presets:
+        today: "Oggi"
+        yesterday: "Ieri"
+        last_7_days: "Ultimi 7 giorni"
+        last_30_days: "Ultimi 30 giorni"
+        this_month: "Questo mese"
+        last_month: "Il mese scorso"
+        this_year: "Quest'anno"
+      select_ops:
+        in: "È"
+        not_in: "Non è"
 
     formatters:
       ago: "%{time} fa"

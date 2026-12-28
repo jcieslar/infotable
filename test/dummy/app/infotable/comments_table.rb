@@ -29,14 +29,14 @@
 # ============================================================================
 
 class CommentsTable < Infotable::Base
-  # Data source with joins to show post and author information
+  # Data source (the post and author columns preload their associations themselves)
   # INCLUDES VIRTUAL COLUMN: author_total_comments (aggregate count via subquery)
   query do
     Comment.select(
       "comments.*",
       # ⭐ Virtual column - Total comments by this author across all posts
       "(SELECT COUNT(*) FROM comments AS c WHERE c.author_id = comments.author_id) AS author_total_comments"
-    ).joins(:post, :author).preload(:post, :author)
+    )
   end
 
   # Showcase: Relational data table with mixed column types
@@ -51,13 +51,11 @@ class CommentsTable < Infotable::Base
     label: "Post",
     type: :string,
     width: "300px",
-    sql: "comments.post_id",     # filter by id (select options are [title, id])
-    sort_sql: "posts.title",     # sort by the joined title
+    association: true,           # labelled by posts.title; the filter lists at most 100 posts
+    filter_options_limit: 100,
     sortable: true,
     searchable: true,
     filterable: true,
-    filter_type: :select,
-    filter_options: -> { Post.order(:title).limit(100).pluck(:title, :id).map { |title, id| [ title.truncate(50), id ] } },
     visible: true,
     formatter: ->(value, record) {
       post_title = record.post.title.truncate(45)
@@ -68,13 +66,10 @@ class CommentsTable < Infotable::Base
     label: "Commenter",
     type: :string,
     width: "180px",
-    sql: "comments.author_id",
-    sort_sql: "authors.name",
+    association: true,
     sortable: true,
     searchable: true,
     filterable: true,
-    filter_type: :select,
-    filter_options: -> { Author.order(:name).pluck(:name, :id).map { |name, id| [ name, id ] } },
     visible: true,
     formatter: ->(value, record) {
       author_name = record.author.name

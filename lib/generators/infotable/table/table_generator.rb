@@ -65,18 +65,19 @@ module Infotable
         class_name.safe_constantize
       end
 
-      # Column definitions as hashes: name, type, filter, searchable, select options
+      # Column definitions as hashes: name, type, filter, searchable, select options. A belongs_to's
+      # foreign key becomes an `association: true` column named after the association.
       def column_specs
         return [] unless @model.respond_to?(:columns)
-
-        foreign_keys = @model.respond_to?(:reflect_on_all_associations) ? @model.reflect_on_all_associations(:belongs_to).map { _1.foreign_key.to_s } : []
 
         @model.columns.filter_map do |column|
           name = column.name
           next if SENSITIVE.match?(name)
-          next if foreign_keys.include?(name)
-          next if options[:only].any? && options[:only].exclude?(name)
-          next if options[:skip].include?(name)
+          next if polymorphic_associations.any? { _1.foreign_key.to_s == name }
+
+          association = belongs_to_associations.find { _1.foreign_key.to_s == name }
+          next unless wanted?(name, association&.name.to_s)
+          next { name: association.name.to_s, association: true, partial: partials[association.name.to_s] } if association
 
           spec = TYPE_MAP[column.type] || { type: :string, filter: :text }
           enum_values = @model.respond_to?(:defined_enums) ? @model.defined_enums[name]&.keys : nil
@@ -93,6 +94,26 @@ module Infotable
             partial: partials[name]
           }
         end
+      end
+
+      # --only / --skip name a column, or for an association column its association or foreign key
+      def wanted?(*names)
+        names = names.compact_blank
+        return false if names.intersect?(options[:skip])
+
+        options[:only].empty? || names.intersect?(options[:only])
+      end
+
+      def belongs_to_associations
+        return [] unless @model.respond_to?(:reflect_on_all_associations)
+
+        @model.reflect_on_all_associations(:belongs_to).reject(&:polymorphic?)
+      end
+
+      def polymorphic_associations
+        return [] unless @model.respond_to?(:reflect_on_all_associations)
+
+        @model.reflect_on_all_associations(:belongs_to).select(&:polymorphic?)
       end
 
       # --aggregate=price:sum quantity:avg => { "price" => :sum, "quantity" => :avg }; unknown functions are skipped
@@ -126,11 +147,9 @@ module Infotable
         [ "scope :all", *values.map { "scope #{_1.to_sym.inspect} do |query| query.where(#{column}: #{_1.inspect}) end" } ]
       end
 
-      # belongs_to associations become commented hints: they need a join the app has to choose
+      # A polymorphic belongs_to has no one table to label, sort or filter it by: a commented hint
       def association_hints
-        return [] unless @model.respond_to?(:reflect_on_all_associations)
-
-        @model.reflect_on_all_associations(:belongs_to).map(&:name)
+        polymorphic_associations.map(&:name)
       end
 
       # Table-level settings chosen with the options above, one DSL line each

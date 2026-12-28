@@ -181,12 +181,32 @@ class TableGeneratorTest < Rails::Generators::TestCase
     Object.send(:remove_const, :GenSpace) if Object.const_defined?(:GenSpace)
   end
 
-  test "hints at belongs_to associations instead of generating foreign keys" do
-    run_generator %w[Post]
+  test "a belongs_to becomes an association column in place of its foreign key" do
+    run_generator %w[Comment]
 
-    content = generated("app/infotable/posts_table.rb")
-    assert_no_match(/column :author_id/, content)
-    assert_match(/column :author, sql: "authors\.name", includes: :author/, content)
+    content = generated("app/infotable/comments_table.rb")
+    assert_no_match(/column :(author|post)_id/, content)
+    assert_match(/column :post,\n\s+association: true,\n\s+sortable: true,\n\s+searchable: true,\n\s+filterable: true\n/, content)
+
+    Comment.create!(post: Post.create!(author: Author.create!(name: "Amy"), title: "hello"), author: Author.create!(name: "Zed"), body: "hi")
+    table = load_table(content, "GeneratedCommentsTable")
+    result = Infotable::TableQuery.new(table, ActionController::Parameters.new(search: "hello", sort: "author:desc"), nil)
+    assert_equal [ "hello" ], result.relation.map { table.cell_value(_1, table.columns.find { |col| col[:name] == :post }) }
+  end
+
+  test "--partial works on an association column, named after the association" do
+    run_generator %w[Comment --only=body author --partial=author:authors/badge]
+    assert_match(/column :author,\n\s+association: true,.*?filterable: true,\n\s+partial: "authors\/badge"\n/m, generated("app/infotable/comments_table.rb"))
+  end
+
+  test "--only and --skip name the association or its foreign key" do
+    run_generator %w[Comment --only=body author]
+    content = generated("app/infotable/comments_table.rb")
+    assert_match(/column :author,\n\s+association: true/, content)
+    assert_no_match(/column :post\b/, content)
+
+    run_generator %w[Comment --skip=post_id --force]
+    assert_no_match(/column :post\b/, generated("app/infotable/comments_table.rb"))
   end
 
   test "unknown models produce an empty table to fill in" do
