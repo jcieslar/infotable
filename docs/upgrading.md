@@ -73,7 +73,7 @@ PostsTable.batch_action_list.map { |action| [action.name, action.http_method] }
 | `action[:method]` | `action.http_method` |
 | `batch_action_list.find { _1[:name] == :archive }` | `find_batch_action(:archive)` |
 
-A mistake in a definition now raises `ArgumentError` when the table class loads: an action without `url:` (or `handler:`), an unknown option, or the same name twice, also in a subclass that adds an action its parent has.
+An action name used twice in one `batch_actions` block now raises `ArgumentError` when the table class loads; 1.8 rendered both buttons.
 
 ### 4. Handle "select all matching" in selection listeners
 
