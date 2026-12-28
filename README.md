@@ -18,6 +18,8 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
+- 📤 **Export** - CSV, Excel (XLSX) and JSON of every matching row, streamed, with a row limit and an audit hook; see [Export](#export-csv-excel-json)
+- 📈 **Instrumentation** - `ActiveSupport::Notifications` events for page loads, exports and edits; see [Instrumentation](#instrumentation)
 - 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
@@ -136,13 +138,16 @@ Infotable.configure do |config|
   # Look of every table (a table can pick its own with `theme`)
   config.theme = :default  # :default, :compact, :comfortable or a registered theme
   config.theme_switcher = false  # true: users pick compact / default / comfortable per table
+
+  # Exports of more rows are refused (a table can set its own `max_export_rows`)
+  config.max_export_rows = 50_000  # nil (default): no limit
 end
 ```
 
 ### Security
 
 Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}`. A table without an
-`authorize { |controller| ... }` block is readable (and exportable as CSV) by **everyone who can reach the
+`authorize { |controller| ... }` block is readable (and exportable) by **everyone who can reach the
 route**, unless the engine controllers inherit your app's authentication. The installer therefore sets
 `config.parent_controller = "ApplicationController"`; keep it (or point it at a controller with your
 `before_action :authenticate_user!`) and add `authorize` to tables with restricted data. The engine's own
@@ -157,6 +162,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `drawer_position` | Symbol | `:right` | Position of filter/column drawer (`:left` or `:right`) |
 | `drawer_width` | String | `"26rem"` | Width of the drawer (`px`, `rem`, `em`, `vw` or `%`; anything else falls back to the default) |
 | `parent_controller` | String | `"ActionController::Base"` (the installer sets `"ApplicationController"`) | Controller the engine's controllers inherit from. Set it to `"ApplicationController"` to reuse your authentication |
+| `max_export_rows` | Integer, nil | `nil` | An [export](#export-csv-excel-json) of more rows is refused and the user is asked to narrow the search or filters (`nil` = no limit). A table's own `max_export_rows` wins |
 | `max_select_all` | Integer, nil | `4000` | "Select all N matching" collects at most this many ids (each is sent as `ids[]`; Rack accepts 4096 parameters per request) |
 | `table_min_height` | String | `"400px"` | Minimum table height |
 | `table_max_height` | String | `"600px"` | Maximum table height (enables scrolling) |
@@ -259,7 +265,7 @@ A `limit` or `offset` in the query picks the table's rows:
 query { Order.order(created_at: :desc).limit(100) } # the 100 newest orders, 25 per page
 ```
 
-Pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching", the CSV export and editing then stay inside those 100 rows (a scope with a `limit` of its own works the same way). The `limit` picks the rows by primary key (`WHERE orders.id IN (...)` of a sub-select that keeps the query's `ORDER BY`), and everything else of the query stays: column SQL can name a joined table (`sql: "customers.name"`) or an aggregate of a grouped query (`virtual_sql: "COUNT(items.id)"`), and preloads apply. A grouped query whose `GROUP BY` leaves out the primary key (one row per category, say) is read as a sub-select aliased as the model's table instead, like `query_sql`; its column SQL names the sub-select's columns (`sql: "posts.category"`, a select alias).
+Pages, the total, search, filters, sorting, footer totals, scope tab counts, "select all matching", exports and editing then stay inside those 100 rows (a scope with a `limit` of its own works the same way). The `limit` picks the rows by primary key (`WHERE orders.id IN (...)` of a sub-select that keeps the query's `ORDER BY`), and everything else of the query stays: column SQL can name a joined table (`sql: "customers.name"`) or an aggregate of a grouped query (`virtual_sql: "COUNT(items.id)"`), and preloads apply. A grouped query whose `GROUP BY` leaves out the primary key (one row per category, say) is read as a sub-select aliased as the model's table instead, like `query_sql`; its column SQL names the sub-select's columns (`sql: "posts.category"`, a select alias).
 
 #### `query_sql`
 Define data source using raw SQL. A `model:` is required; it supplies the column types and the table alias. The SQL is wrapped in a sub-select, so filters, search, sorting, pagination and export all work:
@@ -337,7 +343,7 @@ column :products_count,
 | `sql` | String | `nil` | Row-level SQL expression to filter and search on instead of the column (e.g. `"comments.post_id"`). Not an aggregate, so it goes in `WHERE` |
 | `sort_sql` | String | `nil` | SQL expression to sort by (e.g. `"authors.name"` for an association column) |
 | `value` | Proc | `nil` | Computes the cell value from the record: `value: ->(post) { post.author.name }` |
-| `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and the CSV export) |
+| `includes` | Symbol/Array/Hash | `nil` | Association to preload for this column (avoids N+1 in the table and in exports) |
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
 | `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
 | `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
@@ -387,7 +393,7 @@ Click a header to sort; **Shift+click** adds up to three sort columns (`?sort=na
 
 Mark columns `searchable: true` to get a search box. Every word (up to 5) must match at least one searchable column, case-insensitively.
 
-The box sits in the header bar. With `toolbar :rail` there is no header, so it moves to the top of the drawer: open it with the rail's filters or columns button. It works the same there (debounced, kept across sorting, filters and CSV export, restored from the URL) and is shown only when at least one column is `searchable`.
+The box sits in the header bar. With `toolbar :rail` there is no header, so it moves to the top of the drawer: open it with the rail's filters or columns button. It works the same there (debounced, kept across sorting, filters and export, restored from the URL) and is shown only when at least one column is `searchable`.
 
 #### Filters
 
@@ -401,7 +407,7 @@ Filter types are inferred from the column type or set with `filter_type:`.
 | boolean | any, yes, no |
 | select | one value, or several with `filter_multi_select: true` |
 
-Filters, search and sort survive pagination, per-page changes and CSV export.
+Filters, search and sort survive pagination, per-page changes and export.
 
 #### Scope tabs
 
@@ -419,7 +425,7 @@ scope_counts false                                           # tabs without row 
 ```
 
 - The first scope is the default unless one says `default: true`. The chosen tab travels as `?scope=name` (and in the page URL with [URL state](#table-state-in-the-url)); a missing or unknown name means the default tab, so a stale link still works.
-- Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. CSV export, "select all matching", footer totals and the selection follow the tab.
+- Search and filters apply inside the chosen scope. Switching tabs goes back to page 1 and keeps the search, filters, sort and page size. Exports, "select all matching", footer totals and the selection follow the tab.
 - Each tab shows how many rows it would show under the current search and filters: one `COUNT` per tab (the current tab reuses the page total), on every load of the table. Each is a scan of the matching rows (about 10 ms per tab on 100,000 PostgreSQL rows, several times that with a search over unindexed columns), so on big tables turn them off with `scope_counts false`; `countless` tables never count. With an async query executor they run while the page loads (see [Large tables](#large-tables)).
 - Editing looks a row up in the table's `query`, not the scope, so a row an edit moves out of the current tab still saves (it stays on screen until the next load).
 - Styling: the `scope_bar`, `scope_tab`, `scope_tab_active` and `scope_count` [theme slots](#slots).
@@ -434,14 +440,18 @@ Search, filters, sort, page, page size and scope tab are mirrored in the page's 
 - The table is always light: it ignores the system color scheme (`prefers-color-scheme`) and your app's `dark:` variant, and sets `color-scheme: light` so date pickers, selects and scrollbars stay light too.
 - On narrow screens the toolbar stacks and the table scrolls sideways inside its own box.
 
-#### CSV export columns
-
-The export contains the columns the user sees, in the order they see them; action columns are never exported. Pin it down per table:
+#### Export
 
 ```ruby
+export_formats :csv, :xlsx, :json           # the export button's formats (default: CSV); :xlsx needs the caxlsx gem
+max_export_rows 50_000                      # refuse bigger exports (default: config.max_export_rows)
+on_export { |export| AuditLog.create!(user: export.controller.current_user, table: export.table.name, rows: export.rows) }
+
 export_columns :name, :email, :created_at   # default list, and the only columns that can be exported
 column :internal_note, exportable: false    # never exported
 ```
+
+The export contains the columns the user sees, in the order they see them; action columns are never exported. See [Export](#export-csv-excel-json).
 
 #### Large tables
 
@@ -456,7 +466,7 @@ What gets slower as a table grows (times measured with 1M rows):
 - **Deep pages.** Pages use `OFFSET`, so page 5,000 reads and skips 500,000 rows first (0.3 s on PostgreSQL, 5 s on SQLite). `countless` drops the `COUNT(*)`, not the offset; search and filters are the way to reach old rows.
 - **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
 - **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
-- **CSV export** runs the query once and streams it in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
+- **Exports** count their rows first (one `COUNT`, stopping past `max_export_rows` when there is one), then run the query once and stream CSV and JSON in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. XLSX is built in memory before it is sent, so give tables that offer it a `max_export_rows`. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
 - **Scope tab counts and footer totals** are queries of their own on every load of the table (a `COUNT` per tab besides the current one, one query for all the totals). Give Active Record an async query executor and they run on other database connections while the page's own count and rows load:
 
   ```ruby
@@ -575,7 +585,7 @@ row_size :default
 toolbar :rail   # :header (default) or :rail
 ```
 
-`:rail` hides the header bar and puts filters (with a badge of active filters), columns, CSV export and refresh on a slim vertical rail at the table's right edge. Search moves to the top of the drawer.
+`:rail` hides the header bar and puts filters (with a badge of active filters), columns, export and refresh on a slim vertical rail at the table's right edge. Search moves to the top of the drawer.
 
 #### Filters Button Visibility
 
@@ -663,7 +673,7 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 |------|---------|
 | `container` | The card around the table (background, border, radius, shadow) |
 | `header_bar`, `title`, `subtitle` | The bar above the table and its texts |
-| `search`, `button` | The search box and the toolbar buttons (Export CSV, Filters) |
+| `search`, `button` | The search box and the toolbar buttons (Export, Filters) |
 | `table`, `thead` | The `<table>` (rules between header and body) and `<thead>` |
 | `th`, `th_bg`, `header_padding` | Header labels, header cell background (also behind the select-all checkbox), header cell padding |
 | `row` | Each `<tr>`: rules, hover, stripes |
@@ -817,7 +827,7 @@ column :roles,
 column :labels, value: ->(post) { post.tags.map(&:name) }, formatter: :tags, formatter_options: { limit: 2 }
 ```
 
-The value is an Array, a relation or a comma separated string; each item is a small badge. `limit` shows N items and "+M" (the rest is in its tooltip), `label: ->(item) { item.name }` picks the text, `colors` maps item to badge colour (as in `:badge`), `separator: ", "` renders plain text instead of badges. The CSV export joins the items with `", "`.
+The value is an Array, a relation or a comma separated string; each item is a small badge. `limit` shows N items and "+M" (the rest is in its tooltip), `label: ->(item) { item.name }` picks the text, `colors` maps item to badge colour (as in `:badge`), `separator: ", "` renders plain text instead of badges. The CSV and XLSX exports join the items with `", "`; JSON keeps them as an array.
 
 #### 11. Truncate Formatter (`:truncate`)
 
@@ -1099,13 +1109,60 @@ Every table can be used from the keyboard. Tab reaches one row (the rest are ski
 
 `/` anywhere in the table (outside a field) jumps to the search box, opening the drawer with `toolbar :rail`; Escape there goes back to the row you were on. The focused row is outlined with the theme's `row_focus` [slot](#slots); the row stays clear of the sticky header and footer as it scrolls into view. The `infotable--keyboard` Stimulus controller does this; the installer registers it (manual setups: see [Installation](#installation)).
 
-### Export to CSV
+### Export (CSV, Excel, JSON)
 
-Built-in CSV export with:
-- Current filters applied
-- Current sort order
-- Only visible columns
-- All pages (not just current)
+The export button downloads every row that matches the current scope, filters, search and sort (all pages, not just the one on screen), with the columns the user sees, in their order. A table offers CSV unless it says otherwise:
+
+```ruby
+export_formats :csv, :xlsx, :json
+```
+
+With one format the toolbar has an "Export CSV" button; with several, an "Export" menu with a link per format (on the rail, the export icon opens it). The links are `GET /infotable/tables/:name/export.:format` with the table's params; a format the table does not offer is a 404.
+
+| Format | File |
+|--------|------|
+| `:csv` | A header row of labels, then the raw values (formatters are for the screen): dates and times in ISO 8601, `true`/`false`, lists joined with `", "`, `nil` and `""` as the table's `nil_value` / `empty_value`. Text that a spreadsheet would run as a formula (`=`, `+`, `-`, `@` at the start, except plain numbers) gets a leading `'`. Streamed. |
+| `:json` | An array with an object per row, keyed by column name. Values keep their type: numbers, booleans, `null`, lists as arrays; times and dates are ISO 8601 strings and decimals strings, as Rails encodes them. Streamed. |
+| `:xlsx` | One sheet named after the table, with a bold header row that stays in view. Numbers, booleans, dates and times are Excel values; text is always text (`"00123"` stays `00123`, `"=1+1"` is never run as a formula); `nil` is an empty cell. Built in memory, at most 1,048,575 rows (what an Excel sheet holds). |
+
+XLSX needs the [caxlsx](https://github.com/caxlsx/caxlsx) gem, which is not a dependency of infotable:
+
+```ruby
+# Gemfile
+gem "caxlsx"
+```
+
+Without it, `export_formats :xlsx` raises `Infotable::Error` (with the line to add) when the table is loaded.
+
+#### Row limit
+
+```ruby
+max_export_rows 50_000   # per table; config.max_export_rows for every table; nil: no limit
+```
+
+An export of more rows is refused, not cut short: a cut file looks like the whole result, and nothing in a CSV or JSON file could say otherwise. When the table shows a row count, a click on the export button shows "More than 50,000 rows match. Narrow the search or filters to export them." above the rows and no download starts. Without a count on screen (`countless`), or for a request from elsewhere, the endpoint answers the same text as a `422`. Before it writes anything, the endpoint counts the matching rows, reading at most the limit plus one. A table's `max_export_rows nil` lifts a global limit for that table.
+
+#### Audit log
+
+`on_export` runs before every export is sent, with an `Infotable::Export::Context`:
+
+```ruby
+on_export do |export|
+  ExportLog.create!(
+    user: export.controller.current_user,
+    table: export.table.name,   # the table class
+    format: export.format,      # :csv, :xlsx or :json
+    rows: export.rows,          # rows in the file
+    columns: export.columns,    # column names, in file order
+    filters: export.filters,    # { "status" => { "value" => "active" } }
+    search: export.search,      # String or nil
+    sort: export.sort,          # [["created_at", "desc"]] (the default_sort when the user chose none)
+    scope: export.scope         # the scope tab's name, or nil
+  )
+end
+```
+
+An exception in the block stops the export (no audit entry, no file). A refused export does not call it. For every table at once, subscribe to [`export.infotable`](#instrumentation).
 
 ### Footer totals
 
@@ -1122,7 +1179,7 @@ column :email, aggregate: :count        # rows with an email (NULLs are not coun
 - The value goes through the column's formatter (a Proc formatter gets `nil` as the record), except `:count`, which is a plain number. An average of a column without a formatter is rounded to 2 decimals.
 - Plain columns are aggregated as `table.column`, `sql:` columns by their expression, and `virtual:` columns of a grouped query by their alias (so `aggregate: :sum` on a `COUNT(...)` column adds up the groups). `query_sql` tables work the same way. A `value:` or action column needs `sql:`, or the table definition raises `ArgumentError`.
 - Cost: the query reads every matching row on each load of the table (pages and sorting too), like the page total does. On 100,000 rows it took about 12 ms on PostgreSQL and 6 ms on SQLite (a full scan; filters that use an index make it cheaper).
-- The footer cells follow the user's column order, visibility, widths and pins. After an inline or modal edit the footer is reloaded (`GET tables/:table_name/footer` with the table's filters), so the totals stay right. The CSV export has no totals row.
+- The footer cells follow the user's column order, visibility, widths and pins. After an inline or modal edit the footer is reloaded (`GET tables/:table_name/footer` with the table's filters), so the totals stay right. An export has no totals row.
 - Styling: the `footer` and `footer_label` [theme slots](#slots).
 
 ---
@@ -1245,6 +1302,29 @@ The result:
 
 ---
 
+## Instrumentation
+
+InfoTable publishes `ActiveSupport::Notifications` events, so your logs, APM or metrics see the tables' work:
+
+| Event | When | Payload |
+|-------|------|---------|
+| `query.infotable` | A page of rows loads (the table, a page change, sort, filters, infinite scroll). The duration covers the count and the page's rows, not footer totals or scope tab counts. | `table` (class name), `rows` (on the page), `total` (matching rows, `nil` for a `countless` table), `page`, `per_page` |
+| `export.infotable` | An export file is written, from its first row to its last. Published once the last chunk is written, so the duration is the whole download as the server produced it. | `table`, `format` (`:csv`, `:xlsx`, `:json`), `rows` (written) |
+| `update.infotable` | A row edit is saved or refused. | `table`, `id` (the record's), `attributes` (names of the attributes sent, no values), `saved` (`true` or `false`) |
+
+```ruby
+# config/initializers/infotable.rb
+ActiveSupport::Notifications.subscribe("query.infotable") do |event|
+  Rails.logger.info("[infotable] #{event.payload[:table]} page #{event.payload[:page]}: #{event.payload[:rows]} rows in #{event.duration.round(1)} ms")
+end
+
+ActiveSupport::Notifications.subscribe("export.infotable") do |event|
+  StatsD.histogram("infotable.export.rows", event.payload[:rows], tags: [ "table:#{event.payload[:table]}", "format:#{event.payload[:format]}" ])
+end
+```
+
+Subscribers run in the request's thread, so `Current` attributes (your `Current.user`) are set. Batch actions have no event: they post to your app's own routes.
+
 ## MCP Server (AI assistants)
 
 The gem ships an [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Claude Code, Cursor, ...) can create tables in your app: it reads your models, asks you how the table should look, generates `app/infotable/*_table.rb` and checks that it works. It talks to your app over stdio on your machine, no port is opened.
@@ -1279,7 +1359,7 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
 | `describe_dsl` | Column options, types, filters, formatters, themes, editing options, settings and test helpers of the installed version |
-| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, authorization...) with defaults proposed from the model |
+| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, export formats and limit, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |
 

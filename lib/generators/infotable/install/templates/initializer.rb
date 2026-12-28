@@ -29,4 +29,8 @@ Infotable.configure do |config|
 
   # Filter behavior: true = auto-apply filters (debounced, no Apply button), false = manual apply button
   config.autofilter = true
+
+  # Refuse exports of more rows (the user is asked to narrow the search or filters); nil = no limit.
+  # A table sets its own with `max_export_rows 10_000`; see "Export" in the README.
+  # config.max_export_rows = 50_000
 end
