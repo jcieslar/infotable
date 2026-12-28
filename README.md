@@ -1163,33 +1163,7 @@ config.autofilter = false # Require "Apply Filters" button click
 
 ## Internationalization (i18n)
 
-InfoTable includes English, Polish, German, French, Spanish, Greek and Italian translations. Any key can be overridden in your app.
-
-### Set Locale
-
-```ruby
-# config/application.rb
-config.i18n.default_locale = :en
-config.i18n.available_locales = [:en, :pl]
-
-# Or per-request
-class ApplicationController < ActionController::Base
-  before_action :set_locale
-
-  def set_locale
-    I18n.locale = params[:locale] || I18n.default_locale
-  end
-end
-```
-
-### Available Languages
-
-- English (`:en`) - Default
-- Polish (`:pl`), German (`:de`), French (`:fr`), Spanish (`:es`), Greek (`:el`), Italian (`:it`)
-
-### Customize Translations
-
-Override translations in your app:
+InfoTable includes English (`:en`, the default), Polish (`:pl`), German (`:de`), French (`:fr`), Spanish (`:es`), Greek (`:el`) and Italian (`:it`) translations, and follows `I18n.locale`. Every text is under `infotable.` and can be overridden in your app's locale files:
 
 ```yaml
 # config/locales/infotable.en.yml
@@ -1200,20 +1174,7 @@ en:
         export_csv: "Download CSV"
 ```
 
-### Add Another Language
-
-```yaml
-# config/locales/infotable.pt.yml
-pt:
-  infotable:
-    table:
-      buttons:
-        export_csv: "Exportar CSV"
-        filters: "Filtros"
-      # ... see config/locales/en.yml for full structure
-```
-
-See [docs/i18n.md](docs/i18n.md) for complete translation documentation.
+[docs/i18n.md](docs/i18n.md) lists the groups of keys and shows how to set the locale per request and add another language.
 
 ---
 

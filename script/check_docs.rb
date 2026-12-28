@@ -4,13 +4,17 @@
 #   of a class, still has to parse. Mark one that cannot as ```ruby fragment
 # - every relative link points at a file that exists, and its #anchor at a heading of that file
 #   (GitHub's anchors: lowercase, punctuation dropped, spaces as hyphens)
+# - docs/i18n.md names every group of texts (`infotable.batch`, ...) of config/locales/en.yml
 #
 # Run it with `bundle exec ruby script/check_docs.rb`; test/lib/docs_test.rb runs it with the suite.
 require "prism"
+require "yaml"
 
 module CheckDocs
   ROOT = File.expand_path("..", __dir__)
   FILES = %w[README.md CONTRIBUTING.md CHANGELOG.md docs/*.md].freeze
+  LOCALE = "config/locales/en.yml"
+  I18N_DOC = "docs/i18n.md"
 
   Block = Struct.new(:info, :code, :line)
 
@@ -41,7 +45,14 @@ module CheckDocs
         problems << "#{relative(path)}:#{line}: #{message}" if message
       end
     end
+    missing_locale_groups.each { problems << "#{I18N_DOC}: no mention of `#{_1}`, a group of texts in #{LOCALE}" }
     [ problems, counts ]
+  end
+
+  def missing_locale_groups
+    groups = YAML.load_file(File.join(ROOT, LOCALE)).dig("en", "infotable").keys.map { "infotable.#{_1}" }
+    doc = File.read(File.join(ROOT, I18N_DOC))
+    groups.reject { doc.include?("`#{_1}`") }
   end
 
   # Fenced code blocks: info string words, code, line of the opening fence
