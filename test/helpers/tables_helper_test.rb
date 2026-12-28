@@ -47,6 +47,12 @@ class TablesHelperTest < ActionView::TestCase
     assert_equal "x/y", format_cell_value(User.new(name: "x", email: "y"), c, build_table)
   end
 
+  test "proc formatter runs with view helpers, so tag escapes the value" do
+    c = col(formatter: ->(value, record) { tag.code(value, class: "font-mono") })
+    html = format_cell_value(User.new(name: "<script>x</script>"), c, build_table)
+    assert_equal %(<code class="font-mono">&lt;script&gt;x&lt;/script&gt;</code>), html
+  end
+
   test "hash formatter spec" do
     c = col(name: :status, formatter: { type: :badge, options: { colors: { active: "green" } } })
     assert_includes format_cell_value(User.new(status: "active"), c, build_table), "bg-green-100"
