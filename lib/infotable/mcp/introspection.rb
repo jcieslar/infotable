@@ -45,6 +45,8 @@ module Infotable
           edit_mode: table.edit_mode_value,
           infinite_scroll: table.infinite_scroll_enabled?,
           countless: table.countless?,
+          export_formats: table.export_format_list.map(&:name),
+          max_export_rows: table.max_export_rows_value,
           no_authorize_block: table.table_authorize.nil?
         }
       end
@@ -61,11 +63,12 @@ module Infotable
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
                              toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions authorize export_columns
                              table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
-                             scope scope_counts theme_switcher],
+                             scope scope_counts theme_switcher export_formats max_export_rows on_export],
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
           aggregates: Infotable::Base::AGGREGATES,
+          export_formats: Infotable::Export::FORMATS.transform_values { { available: _1.available?, needs_gem: _1.gem }.compact },
           batch_action_options: { required: %i[url], optional: %i[label method confirm color], methods: Infotable::BatchActions::METHODS, colors: Infotable::BatchActions::COLORS },
           generate_table_options: Infotable::Generators::TableGenerator.class_options.keys,
           test_helpers: {
@@ -87,13 +90,15 @@ module Infotable
         sort = columns.include?("created_at") ? "created_at:desc" : "#{model.primary_key}:asc"
         belongs_to = model.reflect_on_all_associations(:belongs_to).map(&:name)
         numeric = model.columns.select { %i[integer bigint float decimal].include?(_1.type) }.map(&:name) - [ model.primary_key ] - columns.grep(/_id\z/)
+        formats, missing = Infotable::Export::FORMATS.values.partition(&:available?)
 
         {
           model: model.name,
           notes: [
             ("enum columns (#{enums.join(', ')}) become badges with a select filter" if enums.any?),
             ("belongs_to #{belongs_to.join(', ')}: generated as a commented hint, a column needs a join" if belongs_to.any?),
-            "foreign keys and sensitive columns (password, token...) are left out"
+            "foreign keys and sensitive columns (password, token...) are left out",
+            *missing.map { "#{_1.name} export needs the #{_1.gem} gem in the Gemfile" }
           ].compact,
           questions: [
             { param: "only", ask: "Which columns?", choices: columns, default: "all of the choices" },
@@ -110,6 +115,8 @@ module Infotable
             ({ param: "scopes", ask: "Tabs above the rows, one per value of an enum?", choices: enums, default: "none" } if enums.any?),
             { param: "aggregate", ask: "Footer totals over all rows? column:function (#{Infotable::Base::AGGREGATES.join(', ')})", choices: numeric, default: "none" },
             { param: "countless", ask: "Skip the total count (tables over ~1M rows)?", default: false },
+            { param: "export_formats", ask: "Export formats (more than one makes the export button a menu)?", choices: formats.map { _1.name.to_s }, default: "csv" },
+            { param: "max_export_rows", ask: "Refuse exports of more rows than (the user narrows the search or filters instead)?", default: "none" },
             { param: "authorize", ask: "Who may see the table? A Ruby expression over `controller`", default: "controller.current_user.present?" }
           ].compact
         }

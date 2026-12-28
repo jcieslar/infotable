@@ -23,6 +23,8 @@ module Infotable
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
       class_option :scopes, type: :string, desc: "An enum column: a scope tab for each of its values, plus All"
       class_option :aggregate, type: :array, default: [], desc: "Footer totals as column:function (#{Infotable::Base::AGGREGATES.join(', ')}), e.g. price:sum"
+      class_option :export_formats, type: :array, default: [], desc: "Formats of the export button (#{Infotable::Export::FORMATS.keys.join(', ')}); xlsx needs the caxlsx gem"
+      class_option :max_export_rows, type: :numeric, desc: "Refuse exports of more rows than this"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -132,7 +134,19 @@ module Infotable
         lines << "checkbox_column" if options[:checkbox]
         lines << "row_click" if options[:row_click]
         lines << "edit_mode :#{options[:edit_mode]}" if options[:edit_mode].present? && options[:edit_mode] != "inline"
+        lines << "export_formats #{export_formats.map(&:inspect).join(', ')}" if export_formats.any? && export_formats != [ :csv ]
+        lines << "max_export_rows #{ActiveSupport::NumberHelper.number_to_delimited(options[:max_export_rows].to_i, delimiter: '_')}" if options[:max_export_rows].to_i.positive?
         lines
+      end
+
+      # --export-formats=csv xlsx => [:csv, :xlsx]; unknown formats are skipped, xlsx without caxlsx is kept with a warning
+      def export_formats
+        @export_formats ||= options[:export_formats].map(&:to_sym).uniq.select do |name|
+          format = Infotable::Export::FORMATS[name]
+          say_status :skip, "--export-formats #{name}: use #{Infotable::Export::FORMATS.keys.join(', ')}", :yellow unless format
+          say_status :warning, "--export-formats #{name}: add `gem \"#{format.gem}\"` to your Gemfile", :yellow if format && !format.available?
+          format
+        end
       end
 
       def default_sort_line

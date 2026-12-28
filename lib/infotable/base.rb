@@ -861,7 +861,12 @@ module Infotable
       # The most rows an export in `format` may hold (nil: no limit): max_export_rows, and what a
       # file of the format can hold
       def export_row_limit(format)
-        [ @export_settings.fetch(:max_rows) { Infotable.configuration.max_export_rows }, format.max_rows ].compact.min
+        [ max_export_rows_value, format.max_rows ].compact.min
+      end
+
+      # The table's max_export_rows, else config.max_export_rows (nil: no limit)
+      def max_export_rows_value
+        @export_settings.fetch(:max_rows) { Infotable.configuration.max_export_rows }
       end
 
       # Runs before every export is sent, e.g. for an audit log, with an Infotable::Export::Context

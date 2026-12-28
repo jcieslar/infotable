@@ -116,6 +116,34 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/^  edit_mode :modal$/, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover exports" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["table_settings"], "export_formats"
+    assert_includes dsl["table_settings"], "on_export"
+    assert_equal({ "available" => true, "needs_gem" => "caxlsx" }, dsl["export_formats"]["xlsx"])
+
+    tables = payload(call(Infotable::Mcp::ListTables)).index_by { _1["class"] }
+    assert_equal %w[csv xlsx json], tables["ProductsTable"]["export_formats"]
+    assert_equal %w[csv], tables["UsersTable"]["export_formats"]
+
+    questions = payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].index_by { _1["param"] }
+    assert_equal %w[csv xlsx json], questions["export_formats"]["choices"]
+    assert_equal "none", questions["max_export_rows"]["default"]
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Post", only: %w[title], export_formats: %w[csv json], max_export_rows: 10_000))["code"]
+    assert_match(/^  export_formats :csv, :json$/, code)
+    assert_match(/^  max_export_rows 10_000$/, code)
+  end
+
+  test "without caxlsx, table_options leaves xlsx out and says which gem it needs" do
+    Infotable::Export.stub(:gem_available?, false) do
+      options = payload(call(Infotable::Mcp::TableOptions, model: "Post"))
+
+      assert_equal %w[csv json], options["questions"].find { _1["param"] == "export_formats" }["choices"]
+      assert_includes options["notes"], "xlsx export needs the caxlsx gem in the Gemfile"
+    end
+  end
+
   test "table_options proposes defaults from the model" do
     options = payload(call(Infotable::Mcp::TableOptions, model: "Post"))
     questions = options["questions"].index_by { _1["param"] }
