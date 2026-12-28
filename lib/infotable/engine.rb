@@ -35,10 +35,5 @@ module Infotable
     initializer "infotable.deprecator" do |app|
       app.deprecators[:infotable] = Infotable.deprecator
     end
-
-    # Load engine i18n locale files
-    initializer "infotable.i18n" do |app|
-      config.i18n.load_path += Dir[root.join("config/locales/**/*.yml")]
-    end
   end
 end
