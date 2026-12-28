@@ -157,7 +157,7 @@ export default class extends Controller {
 
   // Click on the rail itself (outside its buttons): toggle the drawer on its default tab
   toggleRail(event) {
-    if (event.target.closest("button, a")) return
+    if (event.target.closest("button, a, details")) return
 
     const hasFiltersTab = this.tabContentTargets.some(content => content.dataset.tab === "filters")
     this.toggleTab(event, hasFiltersTab ? "filters" : "columns")

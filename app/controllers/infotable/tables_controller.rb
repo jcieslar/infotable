@@ -94,10 +94,12 @@ module Infotable
       render json: { ids: ids.map(&:to_s), truncated: truncated ? true : false }
     end
 
-    # Every row matching the current scope, filters, search and sort (not one page), streamed as a file
-    # of one of the formats in Infotable::Export::FORMATS
+    # Every row matching the current scope, filters, search and sort (not one page), as a file in one
+    # of the table's `export_formats` (export.xlsx; no extension: the first). Other formats are a 404.
     def export
-      format = Infotable::Export::FORMATS[:csv]
+      format = @table_class.export_format(scalar_param(:format))
+      return head :not_found unless format
+
       query = @table_query.relation
 
       # The browser sends the user's visible columns in their on-screen order; the table decides

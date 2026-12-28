@@ -19,7 +19,7 @@ module Infotable
     end
 
     class << self
-      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
+      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings, :export_settings
 
       def inherited(subclass)
         super
@@ -65,6 +65,7 @@ module Infotable
         subclass.url_state_setting = nil
         subclass.resizable_columns_setting = nil
         subclass.edit_settings = { mode: nil, authorize: nil, update: nil } # mode nil = :inline
+        subclass.export_settings = { formats: nil } # formats nil = CSV only
 
         inherit_from_parent(subclass)
       end
@@ -88,7 +89,7 @@ module Infotable
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
-           nil_value_settings empty_value_settings edit_settings].each do |attr|
+           nil_value_settings empty_value_settings edit_settings export_settings].each do |attr|
           subclass.public_send("#{attr}=", parent.public_send(attr).dup)
         end
       end
@@ -293,7 +294,7 @@ module Infotable
           searchable: options.fetch(:searchable, false),
           filterable: options.fetch(:filterable, false),
           visible: options.fetch(:visible, true),
-          exportable: options.fetch(:exportable, !%i[action actions].include?(type)), # false keeps the column out of CSV exports
+          exportable: options.fetch(:exportable, !%i[action actions].include?(type)), # false keeps the column out of exports
           pinned: options[:pinned], # :left, :right, or nil
           virtual: options.fetch(:virtual, false), # Virtual/computed columns (aggregates, subqueries)
           virtual_sql: options[:virtual_sql], # SQL expression for aggregate columns (used in HAVING clause)
@@ -812,12 +813,12 @@ module Infotable
         columns.select { |col| col[:visible] }
       end
 
-      # Columns a CSV export may contain (action columns and `exportable: false` are left out)
+      # Columns an export may contain (action columns and `exportable: false` are left out)
       def exportable_columns
         columns.select { |col| col[:exportable] }
       end
 
-      # Which columns the CSV export contains and in which order, when the user has not chosen:
+      # Which columns an export contains and in which order, when the user has not chosen:
       #   export_columns :name, :email, :created_at
       # Without it the export uses the visible, exportable columns in table order. With it, the
       # list is also the pool the user can pick from (visible_columns can only narrow and reorder it).
@@ -827,6 +828,22 @@ module Infotable
 
       def export_column_names
         @export_column_names
+      end
+
+      # The formats of the export button, in menu order (default: CSV only). :xlsx needs the caxlsx gem.
+      #   export_formats :csv, :xlsx, :json
+      def export_formats(*names)
+        @export_settings[:formats] = Infotable::Export.formats(names)
+      end
+
+      # The table's export formats (Infotable::Export::Format)
+      def export_format_list
+        @export_settings[:formats] || [ Infotable::Export::FORMATS[:csv] ]
+      end
+
+      # The export format a request names (nil: the table's first); nil when the table does not offer it
+      def export_format(name = nil)
+        name.nil? ? export_format_list.first : export_format_list.find { _1.name.to_s == name }
       end
 
       # The columns to export, as column definitions in export order. `requested` is the list of

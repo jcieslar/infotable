@@ -5,6 +5,8 @@ module Infotable
   # (see Infotable::Batches); XLSX is built in memory.
   module Export
     autoload :Csv, "infotable/export/csv"
+    autoload :Json, "infotable/export/json"
+    autoload :Xlsx, "infotable/export/xlsx"
 
     BATCH_SIZE = 1000
 
@@ -18,7 +20,10 @@ module Infotable
     end
 
     FORMATS = {
-      csv: Format.new(name: :csv, mime: "text/csv; charset=utf-8", writer: Csv, gem: nil, max_rows: nil)
+      csv: Format.new(name: :csv, mime: "text/csv; charset=utf-8", writer: Csv, gem: nil, max_rows: nil),
+      # An Excel sheet holds 1,048,576 rows, one of them the header
+      xlsx: Format.new(name: :xlsx, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", writer: Xlsx, gem: "caxlsx", max_rows: 1_048_575),
+      json: Format.new(name: :json, mime: "application/json; charset=utf-8", writer: Json, gem: nil, max_rows: nil)
     }.freeze
 
     # What an `on_export` block gets, before the file is sent. rows: the rows in the file. columns:

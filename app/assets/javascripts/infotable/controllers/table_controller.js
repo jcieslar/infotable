@@ -14,7 +14,7 @@ export default class extends Controller {
     idsUrl: String
   }
 
-  static targets = ["filterCount", "exportButton", "exportButtonText", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote"]
+  static targets = ["filterCount", "exportButton", "exportButtonText", "exportMenu", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote"]
 
   // Target callbacks (rowCheckboxTargetConnected) can fire before connect(), so state lives here
   initialize() {
@@ -64,6 +64,10 @@ export default class extends Controller {
     document.addEventListener("infotable:apply-columns", this.boundApplyColumns)
     document.addEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.addEventListener("infotable:filters-changed", this.boundUpdateExportLink)
+
+    // A click anywhere else closes the export menu
+    this.boundCloseExportMenu = this.closeExportMenuOutside.bind(this)
+    document.addEventListener("click", this.boundCloseExportMenu)
   }
 
   // Turbo's cache brings the page back with its rows, so no frame load follows. The resize handles in
@@ -82,6 +86,7 @@ export default class extends Controller {
     document.removeEventListener("infotable:columns-changed", this.boundUpdateExportLink)
     document.removeEventListener("infotable:apply-columns", this.boundApplyColumns)
     document.removeEventListener("infotable:filters-changed", this.boundUpdateExportLink)
+    document.removeEventListener("click", this.boundCloseExportMenu)
     window.removeEventListener("resize", this.boundFitHeight)
     cancelAnimationFrame(this.fitFrame)
     clearTimeout(this.searchTimeout)
@@ -770,12 +775,12 @@ export default class extends Controller {
     if (!onlyRows) this.updateExportLink()
   }
 
-  // Update export link with current visible columns and filters
+  // Point the export links (one per format) at the current visible columns and filters
   updateExportLink() {
     const tableName = this.nameValue
-    const exportLink = this.element.querySelector('a[href*="/export"]')
+    const exportLinks = this.element.querySelectorAll("a[data-export-format]")
 
-    if (!exportLink) return
+    if (exportLinks.length === 0) return
 
     // Get current visible columns from localStorage
     const key = `infotable_columns_${tableName}`
@@ -845,34 +850,43 @@ export default class extends Controller {
       }
     })
 
-    // Update export link
-    const baseUrl = exportLink.href.split('?')[0]
     const queryString = params.toString()
-    exportLink.href = queryString ? `${baseUrl}?${queryString}` : baseUrl
+    exportLinks.forEach(link => {
+      const baseUrl = link.href.split('?')[0]
+      link.href = queryString ? `${baseUrl}?${queryString}` : baseUrl
+    })
   }
 
-  // Handle CSV export click - show brief loading state
-  exportCsv(event) {
-    const button = event.currentTarget
-    const buttonText = button.querySelector('[data-infotable--table-target="exportButtonText"]')
+  // An export link was clicked: the browser downloads the file (the response is an attachment, the
+  // page stays), the button says "Exporting..." for a moment
+  export() {
+    this.closeExportMenu()
+    if (!this.hasExportButtonTarget || !this.hasExportButtonTextTarget) return
 
-    if (buttonText) {
-      // Show loading state immediately
-      button.classList.add('opacity-75', 'cursor-wait')
-      const originalText = buttonText.textContent
-      const exportingText = button.dataset.exportingText || 'Exporting...'
-      buttonText.textContent = exportingText
+    const button = this.exportButtonTarget
+    const buttonText = this.exportButtonTextTarget
+    const originalText = buttonText.textContent
+    button.classList.add('opacity-75', 'cursor-wait')
+    buttonText.textContent = button.dataset.exportingText || 'Exporting...'
+    setTimeout(() => {
+      button.classList.remove('opacity-75', 'cursor-wait')
+      buttonText.textContent = originalText
+    }, 500)
+  }
 
-      // Since CSV downloads are streamed and fast, reset quickly
-      // The browser handles the download, we just provide visual feedback
-      setTimeout(() => {
-        button.classList.remove('opacity-75', 'cursor-wait')
-        buttonText.textContent = originalText
-      }, 500) // Brief feedback since streaming responses are fast
+  // Escape in the export menu closes it and returns to its button
+  closeExportMenu(event) {
+    if (!this.hasExportMenuTarget || !this.exportMenuTarget.open) return
+
+    this.exportMenuTarget.open = false
+    if (event?.type === "keydown") {
+      event.preventDefault()
+      this.exportMenuTarget.querySelector("summary")?.focus()
     }
+  }
 
-    // Allow the default link behavior to proceed (download CSV)
-    // The data-turbo="false" ensures Turbo doesn't intercept this
+  closeExportMenuOutside(event) {
+    if (this.hasExportMenuTarget && !this.exportMenuTarget.contains(event.target)) this.closeExportMenu()
   }
 
   // Row click (`row_link` and/or `row_click`). Fires a cancelable `infotable:row-click` on the row;

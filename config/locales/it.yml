@@ -5,8 +5,16 @@ it:
         export_csv: "Esporta CSV"
         filters: "Filtri"
         exporting: "Esportazione..."
+        export: "Esporta"
+        export_xlsx: "Esporta Excel"
+        export_json: "Esporta JSON"
         refresh: "Aggiorna"
         columns: "Colonne"
+      export:
+        formats:
+          csv: "CSV"
+          xlsx: "Excel (.xlsx)"
+          json: "JSON"
       sort_hint: "Clicca per ordinare, Maiusc+clic aggiunge una colonna all'ordinamento"
       loading:
         initial: "Caricamento dati..."

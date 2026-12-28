@@ -28,7 +28,7 @@ class UrlStateRenderTest < ActionDispatch::IntegrationTest
     doc = Nokogiri::HTML(response.body)
 
     assert_equal "ann", doc.at_css("input[name=search]")["value"]
-    export = Rack::Utils.parse_nested_query(URI.parse(doc.at_css("a[download]")["href"]).query)
+    export = Rack::Utils.parse_nested_query(URI.parse(doc.at_css("a[data-export-format]")["href"]).query)
     assert_equal "ann", export["search"]
     assert_equal "30", export.dig("filters", "age", "from")
   end
