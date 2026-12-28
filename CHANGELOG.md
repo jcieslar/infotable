@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
 
 ### Added
 - Date filter quick picks: Today, Yesterday, Last 7 days, Last 30 days, This month, Last month and This year, as buttons in the date filter and options of its operator select. The quick pick is the filter's operator (`filters[created_at][op]=last_7_days`), so a link kept by `url_state` or bookmarked stays relative: the server resolves it on every request into whole days counted from today in `Time.zone` (a `:datetime` column's days start and end in `Time.zone`). Chips show the quick pick's name. `Infotable::DatePresets` holds the list; `infotable.filters.quick_picks` and `infotable.filters.date_presets.*` in all 7 locales.
@@ -41,6 +41,13 @@
 
 ### Fixed
 - The README's "Table with Custom Formatters" example built HTML with `"<code>#{value}</code>".html_safe`, so it rendered values unescaped (XSS). It now uses `tag.code(value, class: "font-mono")`, which escapes the value.
+
+### Upgrade notes
+- Batch actions: an endpoint that reads `params[:ids]` keeps working. Code that reads `batch_action_list` entries as Hashes (`action[:name]`) must use `action.name`, and a listener of `infotable:selection-changed` must handle `all: true` with an empty `ids` (every matching row selected).
+- Views or JavaScript overridden from the gem: the export action is `infotable--table#export` (was `exportCsv`) and export links have no `download` attribute.
+- XLSX export needs `gem "caxlsx"` in the host app; CSV and JSON need nothing.
+- Deprecation warnings: remove `config.turbo_enabled` and `config.pagination_gem` from the initializer and replace `slim_rows` with `row_size :slim`. With `config.active_support.deprecation = :raise` (common in tests) they fail until you do.
+- Live updates and row details need no new Stimulus controller; live updates need Action Cable (`turbo_stream_from`) in the host app.
 
 ## 1.8.0
 
