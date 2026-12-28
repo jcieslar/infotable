@@ -77,7 +77,6 @@ class TableInteractionsTest < ApplicationSystemTestCase
   test "text operator hides the value input for is_empty" do
     open_filters
     within("[role=dialog]") do
-      select "Is empty", from: "filters[company][op]" if has_select?("filters[company][op]")
       op = find("select[name='filters[name][op]']")
       op.select "Is empty"
       assert_selector "[data-filter-value-wrapper].hidden, [data-filter-value-wrapper][hidden], [data-filter-value-wrapper][style*='none']", visible: :all

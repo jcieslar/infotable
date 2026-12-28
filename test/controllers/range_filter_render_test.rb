@@ -16,10 +16,22 @@ class RangeFilterRenderTest < ActionDispatch::IntegrationTest
     assert_equal "Between", select.at_css("option[value='']").text
   end
 
-  test "date filter offers on, before and after" do
+  test "date filter offers on, before, after and the quick picks" do
     select = drawer.at_css("select[name='filters[created_at][op]'][data-range-op]")
 
-    assert_equal [ "", "on", "before", "after", "is_empty", "is_not_empty" ], select.css("option").map { _1["value"] }
+    assert_equal [ "", "on", "before", "after", "is_empty", "is_not_empty" ], select.css("> option").map { _1["value"] }
+    presets = %w[today yesterday last_7_days last_30_days this_month last_month this_year]
+    assert_equal presets, select.css("optgroup[label='Quick picks'] option").map { _1["value"] }
+    assert_equal "Last 7 days", select.at_css("option[value='last_7_days']").text
+  end
+
+  test "date filter has a quick pick button per preset, none on number filters" do
+    doc = drawer
+    buttons = doc.at_css("select[name='filters[created_at][op]']").ancestors("[data-range-container]").first.css("button[data-range-preset]")
+
+    assert_equal %w[today yesterday last_7_days last_30_days this_month last_month this_year], buttons.map { _1["data-range-preset"] }
+    assert_equal [ "false" ], buttons.map { _1["aria-pressed"] }.uniq
+    assert_empty doc.at_css("select[name='filters[age][op]']").ancestors("[data-range-container]").first.css("button[data-range-preset]")
   end
 
   test "number filter keeps from, to and a single value input" do

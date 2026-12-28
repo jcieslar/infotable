@@ -50,11 +50,19 @@ module Infotable
 
       def column_problems(table, model)
         table.columns.filter_map do |col|
+          next association_problem(model, col) if col[:association]
           next if col[:value] || col[:virtual] || col[:sql] || %i[action actions].include?(col[:type])
           next if model.column_names.include?(col[:name].to_s) || model.method_defined?(col[:name])
 
           "column :#{col[:name]} is not an attribute of #{model.name}: add value:, sql: or virtual:"
         end
+      end
+
+      def association_problem(model, column)
+        Infotable::Association.new(model, column)
+        nil
+      rescue ArgumentError => e
+        e.message
       end
 
       def sort_problems(table)

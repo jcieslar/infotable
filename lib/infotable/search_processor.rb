@@ -19,7 +19,7 @@ module Infotable
 
       terms.reduce(query) do |relation, word|
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(word)}%"
-        conditions = columns.map { Infotable::Sql.like(query.model.connection, "CAST(#{column_ref(_1)} AS text)") }
+        conditions = columns.map { condition(_1) }
         relation.where(conditions.join(" OR "), *[ pattern ] * columns.size)
       end
     end
@@ -35,8 +35,12 @@ module Infotable
       table_class.searchable_columns.reject { |col| col[:virtual] && col[:sql].blank? }
     end
 
-    def column_ref(column)
-      column[:sql].presence || "#{query.model.table_name}.#{column[:name]}"
+    # One `?` for the pattern: the column's text, or the label of an association column's record
+    def condition(column)
+      return Infotable::Association.new(query.model, column).search_condition if column[:association] && column[:sql].blank?
+
+      ref = column[:sql].presence || "#{query.model.table_name}.#{column[:name]}"
+      Infotable::Sql.like(query.model.connection, "CAST(#{ref} AS text)")
     end
   end
 end

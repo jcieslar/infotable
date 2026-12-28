@@ -56,6 +56,17 @@ class IdsEndpointTest < ActionDispatch::IntegrationTest
     assert_equal 5, ids["ids"].size
   end
 
+  test "?batch_action= gives only the rows the action's if: accepts, still capped" do
+    drafts = @posts.select { _1.status == "draft" }.map { _1.id.to_s }
+
+    get "/infotable/tables/moderation_posts_table/ids", params: { batch_action: "publish" }
+    assert_equal drafts.sort, JSON.parse(response.body)["ids"].sort
+
+    Infotable.configuration.max_select_all = 1
+    get "/infotable/tables/moderation_posts_table/ids", params: { batch_action: "publish", sort_column: "id" }
+    assert_equal({ "ids" => drafts.first(1), "truncated" => true }, JSON.parse(response.body))
+  end
+
   test "tables without checkboxes have no ids endpoint" do
     get "/infotable/tables/users_table/ids"
     assert_response :not_found

@@ -3,7 +3,7 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate association].freeze
 
     EDIT_MODES = %i[inline modal both].freeze
 
@@ -80,7 +80,7 @@ module Infotable
         subclass.table_query_sql = parent.table_query_sql
         subclass.table_authorize = parent.table_authorize
         subclass.checkbox_settings = parent.checkbox_settings.dup
-        subclass.batch_action_list = parent.batch_action_list.map(&:dup)
+        subclass.batch_action_list = parent.batch_action_list
         subclass.countless_setting = parent.countless_setting
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
@@ -171,11 +171,31 @@ module Infotable
         @checkbox_settings = { enabled: enabled, id_method: id_method }
       end
 
-      # Bulk actions; defining any turns the checkbox column on. See Infotable::BatchActions.
+      # Bulk actions (an Infotable::BatchAction each); defining any turns the checkbox column on.
+      # `batch_actions do action ... end` sets the list, `batch_action` adds one to it.
+      #   batch_action :archive, handler: ->(posts) { posts.update_all(archived: true) }
       def batch_actions(&block)
-        builder = Infotable::BatchActions::Builder.new
+        builder = Infotable::BatchAction::Builder.new
         builder.instance_eval(&block)
-        @batch_action_list = builder.actions
+        @batch_action_list = builder.actions.freeze
+      end
+
+      def batch_action(name, **options)
+        raise ArgumentError, "batch action :#{name} is defined twice in #{self.name || 'the table'}" if find_batch_action(name)
+
+        @batch_action_list = [ *@batch_action_list, Infotable::BatchAction.build(name, options) ].freeze
+      end
+
+      def find_batch_action(name)
+        @batch_action_list.find { _1.name.to_s == name.to_s }
+      end
+
+      # For the endpoint of a `url:` action, which gets the ids from the browser: the rows of the
+      # table's query among `ids` that the action applies to (its `if:`), as a relation
+      #   posts = PostsTable.batch_scope(:publish, params[:ids], self)
+      def batch_scope(name, ids, controller)
+        action = find_batch_action(name) or raise ArgumentError, "#{self.name} has no batch action :#{name}"
+        action.target(self, base_query(controller), Infotable::BatchSelection.parse(ids: ids), controller).records
       end
 
       def checkbox_enabled?
@@ -186,9 +206,18 @@ module Infotable
         record.public_send(@checkbox_settings[:id_method])
       end
 
+      # The id method when it is a column of `model`: rows are then picked by it in SQL
+      def checkbox_id_column(model)
+        method = @checkbox_settings[:id_method].to_s
+        method if model.column_names.include?(method)
+      end
+
       # Ids of every row the query matches (the "select all matching" button), at most `limit`.
       # Plucks when the id method is a plain column of an ungrouped query, loads records otherwise.
-      def checkbox_ids(query, limit = nil)
+      # With a batch action that has an `if:`, only the rows it applies to.
+      def checkbox_ids(query, limit = nil, action: nil, controller: nil)
+        return applicable_checkbox_ids(query, limit, action, controller) if action&.conditional?
+
         method = @checkbox_settings[:id_method]
         # Without a cap the order is irrelevant (and costs a sort); with one, the table's own order
         # decides which rows make it in, so a capped selection is the first N rows the user sees
@@ -201,6 +230,22 @@ module Infotable
           scope.map { |record| checkbox_value(record) }
         end
       end
+
+      def applicable_checkbox_ids(query, limit, action, controller)
+        ids = []
+        catch(:full) do
+          Infotable::Batches.each(limit ? query : query.reorder(nil), of: 1000) do |records|
+            records.each do |record|
+              next unless action.applies_to?(record, controller)
+
+              ids << checkbox_value(record)
+              throw :full if limit && ids.size >= limit
+            end
+          end
+        end
+        ids
+      end
+      private :applicable_checkbox_ids
 
       # Per-table access check. Block receives the controller; falsy => 403.
       #   authorize { |controller| controller.current_user&.admin? }
@@ -312,16 +357,29 @@ module Infotable
           filter_multi_select: options.fetch(:filter_multi_select, false),
           width: width
         }
+        apply_association(column_definition, options[:association]) if options[:association]
         column_definition[:editor] = Infotable::Editor.build(column_definition, options[:editable]) if options[:editable]
         column_definition[:aggregate] = parse_aggregate(column_definition, options[:aggregate]) if options[:aggregate]
         @table_columns << column_definition
       end
 
+      # `association:` (see Infotable::Association): a select filter on the foreign key, the
+      # association preloaded for the cells
+      def apply_association(column, value)
+        column[:association] = Infotable::Association.parse(column[:name], value)
+        column[:filter_type] ||= :select
+        column[:includes] ||= column[:association][:name]
+        return if column[:filter_type].to_sym == :select
+
+        raise ArgumentError, "column :#{column[:name]}: an association: column filters with filter_type: :select"
+      end
+      private :apply_association
+
       def parse_aggregate(column, function)
         where = "column :#{column[:name]}"
         raise ArgumentError, "#{where}: aggregate: must be one of #{AGGREGATES.join(', ')} (got #{function.inspect})" unless AGGREGATES.include?(function)
-        if column[:sql].blank? && !column[:virtual] && (column[:value] || %i[action actions].include?(column[:type]))
-          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value: or action column needs sql: (the expression to aggregate)"
+        if column[:sql].blank? && !column[:virtual] && (column[:value] || column[:association] || %i[action actions].include?(column[:type]))
+          raise ArgumentError, "#{where}: aggregate: runs in SQL, so a value:, association: or action column needs sql: (the expression to aggregate)"
         end
 
         function
@@ -734,6 +792,7 @@ module Infotable
       # Raw cell value of a record for a column (value: proc, attribute or association)
       def cell_value(record, column)
         return column[:value].call(record) if column[:value]
+        return Infotable::Association.new(record.class, column).label_of(record) if column[:association]
 
         name = column[:name]
         # A defined reader is called directly: `try` asks Active Record's respond_to? first, which

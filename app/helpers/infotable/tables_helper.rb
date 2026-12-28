@@ -76,6 +76,31 @@ module Infotable
       editor.input[:required] || record.public_send(editor.attribute).nil? ? true : false
     end
 
+    def infotable_batch_dialog_id(table_name, action)
+      "#{table_name}_batch_#{action.name}"
+    end
+
+    # What the table controller needs to run a batch action: where to send the selection and how. A
+    # `handler:` action posts to the engine, which reads the table's state from the query string.
+    def infotable_batch_action_data(table_name, action)
+      {
+        action: "click->infotable--table#runBatchAction",
+        batch_name: action.name,
+        batch_url: action.handled? ? Infotable::Engine.routes.url_helpers.table_batch_action_path(table_name, action.name) : action.url,
+        batch_method: action.http_method,
+        batch_confirm: action.confirm,
+        batch_handled: action.handled? || nil,
+        batch_conditional: action.conditional? || nil,
+        batch_dialog: (infotable_batch_dialog_id(table_name, action) if action.dialog?)
+      }
+    end
+
+    # The names of the table's batch actions with an `if:` that apply to the record, for its checkbox
+    # (nil when the table has no such action)
+    def infotable_batch_actions_for(conditional_actions, record)
+      conditional_actions.select { _1.applies_to?(record, controller) }.map(&:name).join(" ") if conditional_actions.any?
+    end
+
     private
 
     def infotable_format_value(value, record, column, table_class)
@@ -341,7 +366,7 @@ module Infotable
       chips = table_class.filterable_columns.filter_map do |column|
         params = filters[column[:name]]
         type = filter_type_for_column(column)
-        text = infotable_filter_chip_text(type, params, labels: -> { infotable_filter_option_labels(table_class, column) })
+        text = infotable_filter_chip_text(type, params, labels: ->(values) { infotable_filter_option_labels(table_class, column, values) })
         next if text.blank?
 
         { name: column[:name].to_s, type: type, label: column[:label].to_s, text: text }
@@ -351,8 +376,9 @@ module Infotable
       chips
     end
 
-    # labels: called only for a select filter with a chosen value, as the options may come from a query
-    def infotable_filter_chip_text(type, params, labels: -> { {} })
+    # labels: called with the chosen values only for a select filter that has some, as the options may
+    # come from a query
+    def infotable_filter_chip_text(type, params, labels: ->(_values) { {} })
       case type
       when "select", "boolean"
         raw = params.is_a?(Hash) ? params[:value] : params
@@ -361,13 +387,15 @@ module Infotable
 
         return values.map { |v| infotable_boolean_chip_text(v) }.join(", ") if type == "boolean"
 
-        names = labels.call
-        values.map { |v| names.fetch(v, v) }.join(", ")
+        names = labels.call(values)
+        text = values.map { |v| names.fetch(v, v) }.join(", ")
+        params.is_a?(Hash) && params[:op] == "not_in" ? "#{t('infotable.filters.select_ops.not_in')} #{text}" : text
       else
         return unless params.is_a?(Hash)
 
         op = params[:op].to_s
         return t("infotable.filters.text_ops.#{op}") if %w[is_empty is_not_empty].include?(op)
+        return t("infotable.filters.date_presets.#{op}") if type == "date" && Infotable::DatePresets.names.include?(op)
 
         value = params[:value].is_a?(String) ? params[:value].strip : nil
         from = params[:from].is_a?(String) ? params[:from].strip : nil
@@ -395,7 +423,7 @@ module Infotable
     end
 
     def infotable_batch_button_classes(color)
-      "inline-flex items-center px-3 py-1.5 border text-sm font-medium rounded-lg transition-colors #{BATCH_BUTTON_COLORS.fetch(color, BATCH_BUTTON_COLORS[:default])}"
+      "inline-flex items-center px-3 py-1.5 border text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed #{BATCH_BUTTON_COLORS.fetch(color, BATCH_BUTTON_COLORS[:default])}"
     end
 
     # Query params are user input: only plain strings are echoed back into links
@@ -427,6 +455,8 @@ module Infotable
     # Infotable.configuration.max_filter_options) and, with `filter_options_cache: 5.minutes`,
     # cached per table and column. Do not cache options that depend on the current user.
     def infotable_filter_options(table_class, column)
+      return infotable_association_options(table_class, column) if column[:association] && column[:filter_options].nil?
+
       source = column[:filter_options]
       options = if source.is_a?(Proc)
         ttl = column[:filter_options_cache]
@@ -444,10 +474,31 @@ module Infotable
       [ limit ? options.first(limit) : options, options.size ]
     end
 
-    # { "value" => "label" } of a select filter's options
-    def infotable_filter_option_labels(table_class, column)
+    # [options, total] of an association column's filter: the associated records the table's rows
+    # point at, by label, so the list follows the table's query (an account's own records). One more
+    # than the limit is read to tell that there are more; how many is not counted (total nil).
+    def infotable_association_options(table_class, column)
+      limit = column[:filter_options_limit] || Infotable.configuration.max_filter_options
+      rows = infotable_rows(table_class)
+      options = Infotable::Association.new(rows.model, column).options(rows, limit && limit + 1)
+      limit && options.size > limit ? [ options.first(limit), nil ] : [ options, options.size ]
+    end
+
+    # { "value" => "label" } for the chosen values of a select filter: its options, or for an
+    # association column the chosen records among those the table's rows point at
+    def infotable_filter_option_labels(table_class, column, values)
+      if column[:association] && column[:filter_options].nil?
+        rows = infotable_rows(table_class)
+        return Infotable::Association.new(rows.model, column).labels(rows, values)
+      end
+
       options, = infotable_filter_options(table_class, column)
       options.select { |option| option.is_a?(Array) }.to_h { |label, value| [ value.to_s, label.to_s ] }
+    end
+
+    # The table's query for this request (its `query` block gets the controller), built once
+    def infotable_rows(table_class)
+      (@infotable_rows ||= {})[table_class] ||= table_class.base_query(controller)
     end
 
     # Per-page choices for the selector: the table's own options plus the current limit

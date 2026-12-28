@@ -65,6 +65,7 @@ pl:
       all: "Wszystkie"
       multi_select_hint: "Przytrzymaj Ctrl/Cmd, aby wybrać wiele"
       options_truncated: "Pokazano pierwsze %{shown} z %{total} opcji"
+      options_truncated_first: "Pokazano pierwsze %{shown} opcji"
       boolean:
         "true": "Tak"
         "false": "Nie"
@@ -91,6 +92,18 @@ pl:
         "on": "W dniu"
         before: "Przed"
         after: "Po"
+      quick_picks: "Szybki wybór"
+      date_presets:
+        today: "Dzisiaj"
+        yesterday: "Wczoraj"
+        last_7_days: "Ostatnie 7 dni"
+        last_30_days: "Ostatnie 30 dni"
+        this_month: "Ten miesiąc"
+        last_month: "Poprzedni miesiąc"
+        this_year: "Ten rok"
+      select_ops:
+        in: "Jest"
+        not_in: "Nie jest"
 
     formatters:
       ago: "%{time} temu"
@@ -120,8 +133,26 @@ pl:
       clear: "Wyczyść zaznaczenie"
       select_all: "Zaznacz wszystkie wiersze"
       select_all_matching: "Zaznacz wszystkie pasujące (%{count})"
-      truncated: "Zaznaczono tylko pierwsze %{max} wierszy"
       select_row: "Zaznacz wiersz"
+      applies_to: "%{count} z %{total}"
+      applies_to_none: "Nie dotyczy żadnego z zaznaczonych wierszy"
+      send_first: "Można wysłać tylko pierwsze %{max} z %{count} zaznaczonych wierszy. Wysłać je?"
+      cancel: "Anuluj"
+      dismiss: "Zamknij"
+      done:
+        one: "%{label}: %{count} wiersz"
+        few: "%{label}: %{count} wiersze"
+        many: "%{label}: %{count} wierszy"
+        other: "%{label}: %{count} wiersza"
+      skipped:
+        one: "Pominięto %{count} zaznaczony wiersz: akcja go nie dotyczy."
+        few: "Pominięto %{count} zaznaczone wiersze: akcja ich nie dotyczy."
+        many: "Pominięto %{count} zaznaczonych wierszy: akcja ich nie dotyczy."
+        other: "Pominięto %{count} zaznaczonego wiersza: akcja ich nie dotyczy."
+      none: "%{label}: akcja nie dotyczy żadnego z zaznaczonych wierszy."
+      failed: "Nie udało się wykonać akcji. Spróbuj ponownie."
+      field_blank: "%{field}: pole wymagane"
+      field_inclusion: "%{field}: wybierz jedną z opcji"
 
     editing:
       hint: "Naciśnij Enter lub F2, aby edytować, Escape, aby anulować"

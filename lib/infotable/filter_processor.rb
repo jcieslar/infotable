@@ -50,10 +50,12 @@ module Infotable
     end
 
     # Get qualified column reference for SQL queries
-    # Returns either the virtual SQL expression or the qualified table.column format
+    # Returns either the virtual SQL expression, an association's foreign key or the qualified table.column format
     def qualified_column_ref(column)
       if column[:sql].present?
         column[:sql]
+      elsif column[:association]
+        association(column).foreign_key_sql
       elsif column[:virtual] && column[:virtual_sql].present?
         column[:virtual_sql]
       else
@@ -227,7 +229,8 @@ module Infotable
     end
 
     # Date filter. Without :op it is a range (from/to). With :op (on before after between
-    # is_empty is_not_empty) it compares :value; `on` matches the whole day.
+    # is_empty is_not_empty) it compares :value; `on` matches the whole day. A preset op
+    # (Infotable::DatePresets: today, last_7_days...) is a range of days counted from today.
     def apply_date_filter(column, params)
       return query unless params.is_a?(Hash)
 
@@ -239,12 +242,15 @@ module Infotable
       case op
       when "is_empty"     then return query.public_send(filter_method, "#{column_ref} IS NULL")
       when "is_not_empty" then return query.public_send(filter_method, "#{column_ref} IS NOT NULL")
+      when *Infotable::DatePresets.names
+        days = Infotable::DatePresets.range(op)
+        return within_days(column_ref, filter_method, days.begin, days.end, datetime)
       when "on", "before", "after"
         day = parse_date(scalar(params[:value] || params["value"]))
         return query unless day
 
         return case op
-               when "on"     then query.public_send(filter_method, "#{column_ref} >= ? AND #{column_ref} <= ?", datetime ? day.beginning_of_day : day, datetime ? day.end_of_day : day)
+               when "on"     then within_days(column_ref, filter_method, day, day, datetime)
                when "before" then query.public_send(filter_method, "#{column_ref} < ?", datetime ? day.beginning_of_day : day)
                else               query.public_send(filter_method, "#{column_ref} > ?", datetime ? day.end_of_day : day)
                end
@@ -252,8 +258,14 @@ module Infotable
 
       from = parse_date(scalar(params[:from] || params["from"]))
       to = parse_date(scalar(params[:to] || params["to"]))
+      within_days(column_ref, filter_method, from, to, datetime)
+    end
+
+    # Rows dated from the day `from` to the day `to`, both included (either may be nil). On a datetime
+    # column the days start and end in Time.zone, not at UTC midnight.
+    def within_days(column_ref, filter_method, from, to, datetime)
+      from = from.beginning_of_day if from && datetime
       to = to.end_of_day if to && datetime
-      from = from.beginning_of_day if from && datetime # same zone as `to` (Time.zone), not UTC midnight
 
       result = query
       result = result.public_send(filter_method, "#{column_ref} >= ?", from) if from
@@ -262,20 +274,23 @@ module Infotable
     end
 
     # Select filter: one value (params[:value]) or several (array, or params[:value] as array).
+    # op "not_in" keeps the rows whose value is none of them, rows without a value included.
     # Values are cast to the column type; values the type cannot hold never match.
     def apply_select_filter(column, params)
       raw = params.is_a?(Hash) ? (params[:value] || params["value"]) : params
       values = Array(raw).flatten.reject { |v| v.is_a?(Hash) || v.blank? }.map { |v| v.to_s.delete("\u0000") }.reject(&:blank?)
       return query if values.empty?
 
+      exclude = params.is_a?(Hash) && scalar(params[:op]) == "not_in"
       typed = values.map { |v| cast_select_value(column, v) }.reject(&:nil?)
-      return query.none if typed.empty?
+      return exclude ? query : query.none if typed.empty?
 
       ref = qualified_column_ref(column)
       # Custom SQL of unknown type (declared :string but e.g. comments.author_id): compare as text
       ref = "CAST(#{ref} AS text)" if (column[:sql].present? || column[:virtual]) && DECLARED_TYPES[column[:type]].nil?
 
-      query.public_send(having?(column) ? :having : :where, "#{ref} IN (?)", typed)
+      condition = exclude ? "(#{ref} NOT IN (?) OR #{ref} IS NULL)" : "#{ref} IN (?)"
+      query.public_send(having?(column) ? :having : :where, condition, typed)
     end
 
     INTEGER_RANGE = (-(2**63)..(2**63 - 1))
@@ -298,8 +313,14 @@ module Infotable
     DECLARED_TYPES = { integer: :integer, number: :decimal, decimal: :decimal, float: :decimal, currency: :decimal,
                        boolean: :boolean, date: :date, datetime: :datetime }.freeze
 
+    def association(column)
+      Infotable::Association.new(query.model, column)
+    end
+
     # Attribute type of the model column; for custom SQL / aggregate columns the type declared in the DSL
     def select_column_type(column)
+      return association(column).foreign_key_type if column[:association] && column[:sql].blank?
+
       unless column[:sql].present? || column[:virtual]
         db_type = query.model.columns_hash[column[:name].to_s]&.type
         return db_type if db_type

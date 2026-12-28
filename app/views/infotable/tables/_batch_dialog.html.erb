@@ -1,0 +1,47 @@
+<%# The dialog of a batch action with `fields:`: its confirm text and inputs. The table controller sends
+    the values with the selection. Locals: action (Infotable::BatchAction), dialog_id, theme %>
+<dialog id="<%= dialog_id %>"
+        aria-labelledby="<%= dialog_id %>_title"
+        data-infotable-slot="dialog"
+        class="m-auto max-h-[90vh] overflow-y-auto <%= theme[:dialog] %>">
+  <form class="space-y-4" data-action="submit->infotable--table#submitBatchDialog">
+    <h2 id="<%= dialog_id %>_title" class="<%= theme[:dialog_title] %>"><%= action.label %></h2>
+    <% if action.confirm.present? %>
+      <p class="text-sm text-gray-600" data-batch-confirm-text data-template="<%= action.confirm %>"></p>
+    <% end %>
+    <p id="<%= dialog_id %>_error" role="alert" class="empty:hidden <%= theme[:editor_error] %>"></p>
+    <% action.fields.each do |field| %>
+      <% id = "#{dialog_id}_#{field.name}" %>
+      <div>
+        <% if field.as == :checkbox %>
+          <label class="inline-flex items-center gap-2 <%= theme[:form_label] %>">
+            <%= hidden_field_tag field.name, "0", id: nil %>
+            <%= check_box_tag field.name, "1", false, id: id, required: field.required, class: "h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" %>
+            <%= field.label %>
+          </label>
+        <% else %>
+          <%= label_tag id, field.label, class: "block #{theme[:form_label]}" %>
+          <% html = { id: id, required: field.required, class: "block w-full #{theme[:form_input]}" } %>
+          <% case field.as %>
+          <% when :textarea %>
+            <%= text_area_tag field.name, nil, rows: 3, **html %>
+          <% when :number %>
+            <%= number_field_tag field.name, nil, step: "any", **html %>
+          <% when :select %>
+            <%= select_tag field.name, options_for_select(infotable_editor_options(field)), include_blank: true, **html %>
+          <% when :date %>
+            <%= date_field_tag field.name, nil, **html %>
+          <% when :datetime %>
+            <%= datetime_local_field_tag field.name, nil, **html %>
+          <% else %>
+            <%= text_field_tag field.name, nil, **html %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+    <div class="flex justify-end gap-3 pt-2">
+      <button type="button" data-action="infotable--table#closeBatchDialog" class="<%= theme[:button] %>"><%= t("infotable.batch.cancel") %></button>
+      <button type="submit" class="<%= theme[:button_primary] %>"><%= action.label %></button>
+    </div>
+  </form>
+</dialog>

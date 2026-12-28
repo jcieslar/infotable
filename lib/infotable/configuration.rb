@@ -35,7 +35,7 @@ module Infotable
       @nil_value = "-" # Default placeholder for nil values
       @empty_value = "-" # Default placeholder for empty strings
       @url_state = true # mirror table state in the address bar
-      @max_select_all = 4000 # "select all matching" collects at most this many ids (nil = no limit). Rack accepts 4096 params per request, and every id is sent as ids[]
+      @max_select_all = 50_000 # ids a `url:` batch action gets for "select all matching" (nil = no limit); they go in a JSON body, ~500 KB, under nginx's 1 MB default client_max_body_size
       @max_filter_options = 500 # select filters render at most this many <option>s (nil = no limit)
       @max_export_rows = nil # an export of more rows is refused (nil = no limit); a table's own `max_export_rows` wins
       @parent_controller = "ActionController::Base" # Set to "ApplicationController" to inherit host auth/filters

@@ -167,8 +167,8 @@ module Infotable
       column_name.to_s.gsub(/[^a-zA-Z0-9_.]/, "")
     end
 
-    # The SQL expression a column sorts by: sort_sql, sql or virtual_sql, else table.column
-    # (qualified, so a join cannot make it ambiguous)
+    # The SQL expression a column sorts by: sort_sql, sql, an association's label or virtual_sql,
+    # else table.column (qualified, so a join cannot make it ambiguous)
     def get_sort_expression(column_name, query)
       column = table_class.columns.find { |col| col[:name].to_s == column_name.to_s }
 
@@ -176,6 +176,8 @@ module Infotable
         column[:sort_sql]
       elsif column && column[:sql].present?
         column[:sql]
+      elsif column && column[:association]
+        Infotable::Association.new(query.model, column).label_sql
       elsif column && column[:virtual] && column[:virtual_sql].present?
         column[:virtual_sql]
       else

@@ -18,6 +18,8 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
+- ☑️ **Batch actions** - Run by the engine (`handler:`) or your endpoint (`url:`), per-row `if:`, a dialog with `fields:`, any number of rows; see [Batch actions](#batch-actions)
+- 🔗 **Association columns** - `column :author, association: true` shows, sorts, searches and filters a `belongs_to` with no join or `filter_options` to write; see [Association columns](#association-columns)
 - 📤 **Export** - CSV, Excel (XLSX) and JSON of every matching row, streamed, with a row limit and an audit hook; see [Export](#export-csv-excel-json)
 - 📈 **Instrumentation** - `ActiveSupport::Notifications` events for page loads, exports and edits; see [Instrumentation](#instrumentation)
 - 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
@@ -146,7 +148,8 @@ end
 
 ### Security
 
-Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}`. A table without an
+Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}` (and `batch_actions/:action` for
+the `handler:` batch actions). A table without an
 `authorize { |controller| ... }` block is readable (and exportable) by **everyone who can reach the
 route**, unless the engine controllers inherit your app's authentication. The installer therefore sets
 `config.parent_controller = "ApplicationController"`; keep it (or point it at a controller with your
@@ -163,7 +166,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `drawer_width` | String | `"26rem"` | Width of the drawer (`px`, `rem`, `em`, `vw` or `%`; anything else falls back to the default) |
 | `parent_controller` | String | `"ActionController::Base"` (the installer sets `"ApplicationController"`) | Controller the engine's controllers inherit from. Set it to `"ApplicationController"` to reuse your authentication |
 | `max_export_rows` | Integer, nil | `nil` | An [export](#export-csv-excel-json) of more rows is refused and the user is asked to narrow the search or filters (`nil` = no limit). A table's own `max_export_rows` wins |
-| `max_select_all` | Integer, nil | `4000` | "Select all N matching" collects at most this many ids (each is sent as `ids[]`; Rack accepts 4096 parameters per request) |
+| `max_select_all` | Integer, nil | `50_000` | With "select all N matching", a `url:` batch action gets at most this many ids (a JSON body of about 500 KB; `nil` = no limit). `handler:` actions are not limited: the engine finds the rows itself |
 | `table_min_height` | String | `"400px"` | Minimum table height |
 | `table_max_height` | String | `"600px"` | Maximum table height (enables scrolling) |
 | `autofilter` | Boolean | `true` | Auto-apply filters on change (debounced) vs manual apply |
@@ -186,9 +189,10 @@ rails generate infotable:table Admin::Order --only=id number status   # or --ski
 rails generate infotable:table Order --per-page=50 --sort=placed_at:desc --toolbar=rail --checkbox \
   --authorize="controller.current_user&.admin?"   # also --row-click --infinite-scroll --countless
 rails generate infotable:table Order --editable=status notes --edit-mode=both   # editable columns, see Editing
+rails generate infotable:table Order --batch-actions=archive ship   # handler: batch actions to fill in
 ```
 
-It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens and foreign keys are left out, `belongs_to` associations come as commented hints).
+It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens are left out, a `belongs_to`'s foreign key becomes an [association column](#association-columns) named after the association, a polymorphic `belongs_to` a commented hint). `--only` and `--skip` take the association's name or its foreign key.
 
 Or create table classes in `app/infotable/` by hand:
 
@@ -321,6 +325,24 @@ column :products_count,
 - Works with all filter types
 - See [docs/virtual_columns.md](docs/virtual_columns.md) for detailed examples
 
+#### Association columns
+
+A column named after a `belongs_to` association, with `association: true`, shows the associated record and filters, sorts and searches by it:
+
+```ruby
+query { Post.all } # no join needed
+
+column :author, association: true, sortable: true, searchable: true, filterable: true
+column :author, association: { label: :full_name }             # label by another column of Author
+column :editor_email, association: { name: :editor, label: :email } # the column's name is not the association's
+```
+
+- **Cell**: the associated record's label, read from the first of `name`, `title`, `label` and `email` that the associated model has (else its id), or from `label:`. The association is preloaded (`includes:` defaults to it), so a page costs one more query, not one per row. A `formatter:` gets the label as its value and the record as usual (`record.author.verified`).
+- **Filter**: a select filter (`filter_type` defaults to `:select`, `filter_multi_select` and the "is not" operator work) listing the associated records the table's rows point at, by label: `SELECT id, name FROM authors WHERE id IN (SELECT author_id FROM <your query>)`. Because the list goes through your `query`, a tenant-scoped table never lists another account's records, and a chip only names a record that is in the table's rows. The chosen ids are compared with the foreign key, cast to its type (a value it cannot hold matches nothing). `filter_options:` on the column replaces the list.
+- **Sort and search** read the label through a sub-select on the foreign key (`(SELECT name FROM authors WHERE authors.id = posts.author_id)`), so they work next to your own joins, grouping and `query_sql`, and a table may point at itself (`belongs_to :parent`).
+- **Large associated tables**: `filter_options_cache` does not apply (the list follows the query). The drawer lists at most `filter_options_limit` (default `config.max_filter_options`, 500) records, the first ones by label, and says the list was cut without counting the rest. A record further down can still be filtered by a link (`?posts_table[filters][author][value]=42`). Listing the records takes a pass over the foreign key of your query's rows on every page load (an index on `author_id` keeps it cheap); give the column your own `filter_options:` (with `filter_options_cache:`) when that is too slow, or use a text filter on a `sql:` column instead.
+- Not supported: polymorphic `belongs_to`, composite foreign keys, `has_many` / `has_one`, `aggregate:` and `editable:` on an association column (edit the foreign key column instead). A column that is not a `belongs_to` of the query's model, or a `label:` that is not a column, raises `ArgumentError` when the table runs; `validate_table` in the [MCP server](#mcp-server-ai-assistants) reports both.
+
 #### Column Options
 
 | Option | Type | Default | Description |
@@ -347,6 +369,7 @@ column :products_count,
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
 | `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
 | `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
+| `association` | Boolean/Hash | `nil` | The column is a `belongs_to`: `true`, or `{ name:, label: }` (see [Association columns](#association-columns)) |
 
 #### Column Types
 
@@ -403,9 +426,9 @@ Filter types are inferred from the column type or set with `filter_type:`.
 |------|-----------|
 | text | contains, equals, starts with, ends with, not contains, is empty, is not empty |
 | number | `eq` `neq` `gt` `gte` `lt` `lte` `between` `is_empty` `is_not_empty` (plain `from`/`to` still work; the drawer shows them as "Between") |
-| date | `on` `before` `after` `between` `is_empty` `is_not_empty` (plain `from`/`to` still work) |
+| date | `on` `before` `after` `between` `is_empty` `is_not_empty` (plain `from`/`to` still work), and the quick picks `today` `yesterday` `last_7_days` `last_30_days` `this_month` `last_month` `this_year` |
 | boolean | any, yes, no |
-| select | one value, or several with `filter_multi_select: true` |
+| select | is (`in`, the default) or is not (`not_in`) one value, or several with `filter_multi_select: true` |
 
 Filters, search and sort survive pagination, per-page changes and export.
 
@@ -465,7 +488,8 @@ What gets slower as a table grows (times measured with 1M rows):
 - **Sorting.** `default_sort` and every sortable column become an `ORDER BY` on the filtered rows: index the columns people sort by. A virtual (aggregate) column cannot be indexed and is computed for every row on each sort (about 1 s for a `comments_count` column over 1M posts on PostgreSQL).
 - **Deep pages.** Pages use `OFFSET`, so page 5,000 reads and skips 500,000 rows first (0.3 s on PostgreSQL, 5 s on SQLite). `countless` drops the `COUNT(*)`, not the offset; search and filters are the way to reach old rows.
 - **Search and `contains` filters** are `LIKE '%...%'` (`ILIKE` on PostgreSQL), which a regular index cannot serve: each search scans the table (about 0.3 s).
-- **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table.
+- **Select filter options** from a Proc (`-> { User.distinct.pluck(:company) }`) run on every page load. Add `filter_options_cache: 5.minutes` when they come from a big table. An [association column](#association-columns)'s options read the foreign key of the query's rows on every page load: index the foreign key.
+- **Sorting by an association column** runs a sub-select per matching row (a primary key lookup each), like a join would cost; searching one reads the associated table once per search word.
 - **Exports** count their rows first (one `COUNT`, stopping past `max_export_rows` when there is one), then run the query once and stream CSV and JSON in batches of 1,000 rows: a cursor on PostgreSQL (one transaction stays open while the file downloads), a stepped statement on SQLite. The app's memory does not grow with the row count. XLSX is built in memory before it is sent, so give tables that offer it a `max_export_rows`. A relation that eager loads (`eager_load`, or `includes` with `references`) is still exported with `LIMIT`/`OFFSET` batches, which get slower as the export goes on.
 - **Scope tab counts and footer totals** are queries of their own on every load of the table (a `COUNT` per tab besides the current one, one query for all the totals). Give Active Record an async query executor and they run on other database connections while the page's own count and rows load:
 
@@ -481,20 +505,96 @@ To measure your own changes on big tables: `ruby script/benchmark.rb --help` (se
 
 #### Batch actions
 
-Row checkboxes plus an action bar. The gem renders them and sends the selected ids as `ids[]` to your endpoints:
+Row checkboxes plus an action bar. An action either sends the selected ids to your own endpoint
+(`url:`), or is run by the engine on the selected rows (`handler:`):
 
 ```ruby
 batch_actions do
+  # Your endpoint gets params[:ids] (an Array of strings)
   action :feature, label: "Feature", url: "/posts/batch", method: :patch, color: :primary
   action :delete,  label: "Delete",  url: "/posts/batch", method: :delete, color: :danger,
                    confirm: "Delete %{count} posts?"
+
+  # Run by the engine: no route or controller of yours
+  action :archive, handler: ->(posts) { posts.update_all(archived_at: Time.current) }
+
+  # Only for the rows it applies to
+  action :publish, if: ->(post) { post.draft? },
+                   handler: ->(posts) { posts.update_all(status: "published") }
+
+  # Asks for values in a dialog first
+  action :move, label: "Move", confirm: "Move %{count} posts?",
+                fields: { category: { as: :select, options: Category.names, required: true }, note: :textarea },
+                handler: ->(posts, fields, controller) {
+                  posts.update_all(category: fields[:category])
+                  "Moved #{posts.size} posts to #{fields[:category]}"
+                }
 end
+
+batch_action :reindex, handler: ->(posts) { SearchIndex.update(posts) } # adds one action to the list
 
 # Checkboxes only (read the selection from your own JavaScript)
 checkbox_column
 ```
 
-`color:` is one of `:default`, `:primary`, `:success`, `:warning`, `:danger`; `method:` is one of `:get`, `:post`, `:put`, `:patch`, `:delete`.
+`color:` is one of `:default`, `:primary`, `:success`, `:warning`, `:danger`; `method:` (for `url:`
+actions) is one of `:get`, `:post`, `:put`, `:patch`, `:delete`. `confirm:` asks before the action runs
+(`%{count}` is the number of rows it applies to). Every action is an `Infotable::BatchAction`
+(`PostsTable.batch_action_list`, `PostsTable.find_batch_action(:move)`); a mistake in a definition
+raises `ArgumentError` when the table is defined.
+
+**`handler:`** actions post to the engine (`POST /infotable/tables/:name/batch_actions/:action`), which
+checks the table's `authorize`, finds the selected rows through the table's `query` under the current scope
+tab, filters and search (a row the user cannot see is never touched), runs the action's `if:` again on
+each of them, and calls the handler with:
+
+- `records`: the rows, as a relation of the model by primary key (`update_all`, `find_each`, `each`...),
+- `fields`: the values of the action's `fields:` (strings; an unticked checkbox is `"0"`),
+- `controller`: the engine's controller (`current_user`, `params`...).
+
+The handler may take fewer arguments (`->(posts) { }`). A String it returns is the message shown above the
+table (`{ alert: "..." }` shows an alert); otherwise the message is "Archive: 12 rows", plus how many
+selected rows the action's `if:` skipped. Then the table reloads in place and the selection is cleared.
+
+**`if:`** gets the record (and the controller, if it takes two arguments) and runs once per row as the rows
+render, so keep it cheap. The bar shows how many of the selected rows each such action applies to
+("Publish 2 of 5") and disables the action when it applies to none (with every matching row selected
+only the engine knows, so the bar shows no count). The browser's count is a hint: the
+engine checks `if:` again for a `handler:`. A `url:` action gets only the ids of the rows its `if:`
+accepts, but your endpoint gets them from the browser, so check them there:
+
+```ruby
+def publish
+  posts = PostsTable.batch_scope(:publish, params[:ids], self) # the table's query, the ids, the action's if:
+  posts.update_all(status: "published")
+  redirect_to posts_path, status: :see_other
+end
+```
+
+**`fields:`** are the inputs of a `<dialog>` that opens before the action runs: a type (`:text`,
+`:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime`) or a Hash with `as:`, `label:`,
+`options:` (an Array or a Proc, like `filter_options`; a select picks one of them) and `required:`. The
+dialog shows `confirm:` and uses the editing dialog's theme slots (`dialog`, `dialog_title`, `form_label`,
+`form_input`, `button`, `button_primary`). The engine checks the values again: a missing required value or a
+choice the select does not offer leaves the dialog open with the error. A `url:` action gets them as
+`params[:fields]`.
+
+**How the selection travels.** The ids go in a JSON body (`{ "ids": [...], "fields": {...} }`), so
+there is no limit on their number: form fields (`ids[]=`) stop at Rack's 4,096 parameters. Turbo
+handles the answer like a form's: your endpoint redirects (use `status: :see_other`) or answers with a
+Turbo Stream, and `params[:ids]` is the same Array as before. `put`, `patch` and `delete` go as a POST
+with `X-HTTP-Method-Override` (what Rails' `_method` field does). A `get` action is a visit with the ids
+in the URL, which gets long with thousands of rows: use another verb for large selections.
+
+"Select all N matching" (once every loaded row is ticked) selects every row that matches the current
+scope, filters and search without collecting their ids; unticking a row leaves it out. A `handler:`
+action then sends only the table's state and the engine finds the rows itself. A `url:` action fetches the
+ids when it runs, at most `config.max_select_all` of them (default 50,000, about 500 KB of JSON, under
+nginx's 1 MB default `client_max_body_size`); with more rows than that, the user is asked before only the
+first ones (in the table's order) are sent.
+
+The table fires `infotable:selection-changed` on each change with `detail: { table, ids, all, count }`:
+the ticked ids, or with every matching row selected `all: true`, the rows' `count` and no ids.
 
 #### Table Height
 
@@ -927,7 +1027,9 @@ column :created_at,
   filter_type: :date
 ```
 
-Operators: On, Before, After, Between
+Operators: On, Before, After, Between, Is empty, Is not empty
+
+Quick picks: Today, Yesterday, Last 7 days, Last 30 days, This month, Last month, This year. They are buttons above the date inputs and options of the operator select, and the operator is what the request sends (`filters[created_at][op]=last_7_days`). The server turns it into whole days counted from today in `Time.zone` on every request, so a link kept in the address bar (`url_state`) or a bookmark still means "the last 7 days" tomorrow. "Last 7 days" and "Last 30 days" include today; "This month" and "This year" are the whole calendar month and year. On a `:datetime` column a day starts and ends in `Time.zone`. The chip shows the quick pick's name. `Infotable::DatePresets` lists them.
 
 #### Select Filter (`:select`)
 
@@ -949,6 +1051,8 @@ column :status,
   filter_type: :select,
   filter_options: [["Active", "active"], ["Inactive", "inactive"]]
 ```
+
+Every select filter starts with "Is" / "Is not". "Is not" (`filters[status][op]=not_in`) keeps the rows whose value is none of the chosen ones, rows without a value included, and its chip reads "Status: Is not archived". A multi-select sends its values as `filters[status][value][]`; links with the older `filters[status][]` still work. For a `belongs_to`, see [Association columns](#association-columns).
 
 #### Boolean Filter (`:boolean`)
 
@@ -1358,8 +1462,8 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 |------|--------------|
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
-| `describe_dsl` | Column options, types, filters, formatters, themes, editing options, settings and test helpers of the installed version |
-| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, export formats and limit, authorization...) with defaults proposed from the model |
+| `describe_dsl` | Column options, types, filters, formatters, themes, editing options, batch action options, settings and test helpers of the installed version |
+| `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, batch actions, export formats and limit, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |
 

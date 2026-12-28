@@ -7,6 +7,7 @@
   row_link_enabled = table_class.row_link_enabled?
   clickable = table_class.row_clickable?
   checkbox_enabled = table_class.checkbox_enabled?
+  conditional_actions = table_class.batch_action_list.select(&:conditional?) # their `if:` runs per row
   select_row_label = t('infotable.batch.select_row')
   edit_row_label = t('infotable.editing.edit_row')
   columns = table_class.columns
@@ -44,6 +45,7 @@
       <td class="<%= checkbox_cell_class %>">
         <input type="checkbox"
                value="<%= table_class.checkbox_value(record) %>"
+               <%= tag.attributes(data: { batch_actions: infotable_batch_actions_for(conditional_actions, record) }) %>
                aria-label="<%= select_row_label %>"
                data-infotable--table-target="rowCheckbox"
                data-action="change->infotable--table#toggleRow"

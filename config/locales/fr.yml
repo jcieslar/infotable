@@ -65,6 +65,7 @@ fr:
       all: "Tous"
       multi_select_hint: "Maintenez Ctrl/Cmd pour en sélectionner plusieurs"
       options_truncated: "Affichage des %{shown} premières options sur %{total}"
+      options_truncated_first: "Affichage des %{shown} premières options"
       boolean:
         "true": "Vrai"
         "false": "Faux"
@@ -91,6 +92,18 @@ fr:
         "on": "Le"
         before: "Avant"
         after: "Après"
+      quick_picks: "Raccourcis"
+      date_presets:
+        today: "Aujourd'hui"
+        yesterday: "Hier"
+        last_7_days: "7 derniers jours"
+        last_30_days: "30 derniers jours"
+        this_month: "Ce mois-ci"
+        last_month: "Le mois dernier"
+        this_year: "Cette année"
+      select_ops:
+        in: "Est"
+        not_in: "N'est pas"
 
     formatters:
       ago: "il y a %{time}"
@@ -121,7 +134,25 @@ fr:
       select_all: "Sélectionner toutes les lignes"
       select_row: "Sélectionner la ligne"
       select_all_matching: "Sélectionner les %{count} résultats"
-      truncated: "Seules les %{max} premières lignes sont sélectionnées"
+      applies_to: "%{count} sur %{total}"
+      applies_to_none: "Ne s’applique à aucune des lignes sélectionnées"
+      send_first: "Seules les %{max} premières des %{count} lignes sélectionnées peuvent être envoyées. Les envoyer ?"
+      cancel: "Annuler"
+      dismiss: "Fermer"
+      done:
+        one: "%{label} : %{count} ligne"
+        few: "%{label} : %{count} lignes"
+        many: "%{label} : %{count} lignes"
+        other: "%{label} : %{count} lignes"
+      skipped:
+        one: "%{count} ligne sélectionnée a été ignorée : l’action ne s’y applique pas."
+        few: "%{count} lignes sélectionnées ont été ignorées : l’action ne s’y applique pas."
+        many: "%{count} lignes sélectionnées ont été ignorées : l’action ne s’y applique pas."
+        other: "%{count} lignes sélectionnées ont été ignorées : l’action ne s’y applique pas."
+      none: "%{label} : l’action ne s’applique à aucune des lignes sélectionnées."
+      failed: "L’action n’a pas pu être exécutée. Veuillez réessayer."
+      field_blank: "%{field} est obligatoire"
+      field_inclusion: "%{field} : choisissez l’une des options"
 
     editing:
       hint: "Appuyez sur Entrée ou F2 pour modifier, Échap pour annuler"

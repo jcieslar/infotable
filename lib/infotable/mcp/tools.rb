@@ -64,6 +64,7 @@ module Infotable
           infinite_scroll: { type: "boolean" },
           countless: { type: "boolean" },
           checkbox: { type: "boolean" },
+          batch_actions: { type: "array", items: { type: "string" }, description: "Bulk actions on the selected rows, e.g. archive: a handler: stub each, run by the engine" },
           authorize: { type: "string", description: "Ruby expression over `controller`, e.g. controller.current_user&.admin?" },
           editable: { type: "array", items: { type: "string" }, description: "Columns users can edit in the table" },
           edit_mode: { type: "string", enum: %w[inline modal both] },
@@ -121,7 +122,7 @@ module Infotable
           2. Ask the user the questions of table_options in ONE message, with the proposed defaults filled in, and wait for the answers.
           3. Call generate_table with the answers (without write) and show the code.
           4. After the user agrees, call generate_table with write: true, then validate_table with preview: 5 and report the result.
-          Add a batch action, formatter or association column only when the user asks; describe_dsl lists what exists.
+          generate_table turns each belongs_to into an `association: true` column. Add a batch action or formatter only when the user asks; describe_dsl lists what exists.
         TEXT
         ::MCP::Prompt::Result.new(messages: [ ::MCP::Prompt::Message.new(role: "user", content: ::MCP::Content::Text.new(text)) ])
       end

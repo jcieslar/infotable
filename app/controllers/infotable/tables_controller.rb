@@ -81,13 +81,15 @@ module Infotable
       render turbo_stream: turbo_stream.replace("#{params[:table_name]}_tfoot", partial: "infotable/tables/table_footer")
     end
 
-    # Ids of every row matching the current filters and search, for "select all matching".
-    # Same authorization and query as the table; capped by Infotable.configuration.max_select_all.
+    # Ids of every row matching the current filters and search, for a `url:` batch action run on
+    # every matching row (?batch_action=name: only the rows its `if:` accepts). Same authorization
+    # and query as the table; capped by Infotable.configuration.max_select_all.
     def ids
       return head :not_found unless @table_class.checkbox_enabled?
 
       cap = Infotable.configuration.max_select_all
-      ids = @table_class.checkbox_ids(@table_query.relation, cap && cap + 1)
+      action = @table_class.find_batch_action(scalar_param(:batch_action))
+      ids = @table_class.checkbox_ids(@table_query.relation, cap && cap + 1, action: action, controller: self)
       truncated = cap && ids.size > cap
       ids = ids.first(cap) if truncated
 

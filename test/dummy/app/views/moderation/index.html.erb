@@ -1,0 +1,13 @@
+<div class="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-8">
+  <div class="container mx-auto px-4">
+    <div class="mb-8">
+      <h1 class="text-3xl font-bold text-gray-900">Moderation</h1>
+      <p class="text-gray-600 mt-1">
+        Batch actions the engine runs (<code class="text-sm">handler:</code>): Publish applies only to drafts, Move asks for a category.
+      </p>
+      <%= render "shared/demo_nav" %>
+    </div>
+
+    <%= infotable :moderation_posts_table, title: "Posts" %>
+  </div>
+</div>

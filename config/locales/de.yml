@@ -65,6 +65,7 @@ de:
       all: "Alle"
       multi_select_hint: "Strg/Cmd gedrückt halten, um mehrere auszuwählen"
       options_truncated: "Die ersten %{shown} von %{total} Optionen werden angezeigt"
+      options_truncated_first: "Die ersten %{shown} Optionen werden angezeigt"
       boolean:
         "true": "Wahr"
         "false": "Falsch"
@@ -91,6 +92,18 @@ de:
         "on": "Am"
         before: "Vor"
         after: "Nach"
+      quick_picks: "Schnellauswahl"
+      date_presets:
+        today: "Heute"
+        yesterday: "Gestern"
+        last_7_days: "Letzte 7 Tage"
+        last_30_days: "Letzte 30 Tage"
+        this_month: "Dieser Monat"
+        last_month: "Letzter Monat"
+        this_year: "Dieses Jahr"
+      select_ops:
+        in: "Ist"
+        not_in: "Ist nicht"
 
     formatters:
       ago: "vor %{time}"
@@ -121,7 +134,25 @@ de:
       select_all: "Alle Zeilen auswählen"
       select_row: "Zeile auswählen"
       select_all_matching: "Alle %{count} Treffer auswählen"
-      truncated: "Nur die ersten %{max} Zeilen sind ausgewählt"
+      applies_to: "%{count} von %{total}"
+      applies_to_none: "Gilt für keine der ausgewählten Zeilen"
+      send_first: "Nur die ersten %{max} der %{count} ausgewählten Zeilen können gesendet werden. Senden?"
+      cancel: "Abbrechen"
+      dismiss: "Schließen"
+      done:
+        one: "%{label}: %{count} Zeile"
+        few: "%{label}: %{count} Zeilen"
+        many: "%{label}: %{count} Zeilen"
+        other: "%{label}: %{count} Zeilen"
+      skipped:
+        one: "%{count} ausgewählte Zeile wurde übersprungen: die Aktion gilt nicht für sie."
+        few: "%{count} ausgewählte Zeilen wurden übersprungen: die Aktion gilt nicht für sie."
+        many: "%{count} ausgewählte Zeilen wurden übersprungen: die Aktion gilt nicht für sie."
+        other: "%{count} ausgewählte Zeilen wurden übersprungen: die Aktion gilt nicht für sie."
+      none: "%{label}: die Aktion gilt für keine der ausgewählten Zeilen."
+      failed: "Die Aktion konnte nicht ausgeführt werden. Bitte erneut versuchen."
+      field_blank: "%{field} ist erforderlich"
+      field_inclusion: "%{field}: bitte eine der Optionen wählen"
 
     editing:
       hint: "Enter oder F2 zum Bearbeiten, Escape zum Abbrechen"

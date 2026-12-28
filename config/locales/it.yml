@@ -65,6 +65,7 @@ it:
       all: "Tutti"
       multi_select_hint: "Tieni premuto Ctrl/Cmd per selezionarne più di uno"
       options_truncated: "Mostrate le prime %{shown} opzioni su %{total}"
+      options_truncated_first: "Mostrate le prime %{shown} opzioni"
       boolean:
         "true": "Vero"
         "false": "Falso"
@@ -91,6 +92,18 @@ it:
         "on": "Il"
         before: "Prima del"
         after: "Dopo il"
+      quick_picks: "Scelte rapide"
+      date_presets:
+        today: "Oggi"
+        yesterday: "Ieri"
+        last_7_days: "Ultimi 7 giorni"
+        last_30_days: "Ultimi 30 giorni"
+        this_month: "Questo mese"
+        last_month: "Il mese scorso"
+        this_year: "Quest'anno"
+      select_ops:
+        in: "È"
+        not_in: "Non è"
 
     formatters:
       ago: "%{time} fa"
@@ -121,7 +134,25 @@ it:
       select_all: "Seleziona tutte le righe"
       select_row: "Seleziona riga"
       select_all_matching: "Seleziona tutti i %{count} risultati"
-      truncated: "Sono selezionate solo le prime %{max} righe"
+      applies_to: "%{count} di %{total}"
+      applies_to_none: "Non si applica a nessuna delle righe selezionate"
+      send_first: "Si possono inviare solo le prime %{max} delle %{count} righe selezionate. Inviarle?"
+      cancel: "Annulla"
+      dismiss: "Chiudi"
+      done:
+        one: "%{label}: %{count} riga"
+        few: "%{label}: %{count} righe"
+        many: "%{label}: %{count} righe"
+        other: "%{label}: %{count} righe"
+      skipped:
+        one: "%{count} riga selezionata è stata saltata: l’azione non si applica."
+        few: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+        many: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+        other: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+      none: "%{label}: l’azione non si applica a nessuna delle righe selezionate."
+      failed: "Impossibile eseguire l’azione. Riprova."
+      field_blank: "%{field} è obbligatorio"
+      field_inclusion: "%{field}: scegli una delle opzioni"
 
     editing:
       hint: "Premi Invio o F2 per modificare, Esc per annullare"

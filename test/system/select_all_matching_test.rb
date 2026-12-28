@@ -58,12 +58,24 @@ class SelectAllMatchingTest < ApplicationSystemTestCase
     assert_no_text "60 selected"
   end
 
-  test "a capped selection says it is capped" do
+  test "a url: action capped by max_select_all asks before it gets only the first rows" do
     Infotable.configuration.max_select_all = 55
     select_page
     find(offer).click
+    assert_text "60 selected"
 
-    assert_text "55 selected"
-    assert_text "Only the first 55 rows are selected"
+    accept_confirm("Only the first 55 of the 60 selected rows can be sent. Send them?") { click_button "Feature" }
+    assert_text "PATCH ids=#{@posts.map(&:id).sort.first(55).join(',')}", normalize_ws: true
+  end
+
+  test "unticking a row after taking the offer leaves it out" do
+    select_page
+    find(offer).click
+    first("turbo-frame#posts_table_content tbody input[type=checkbox]").uncheck
+    assert_text "59 selected"
+
+    click_button "Feature"
+    assert_text(/PATCH ids=\S+/)
+    assert_equal 59, find("#batch-result").text[/ids=(\S+)/, 1].split(",").size
   end
 end
