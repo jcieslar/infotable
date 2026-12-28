@@ -60,11 +60,19 @@ module Infotable
       end
     end
 
-    # The response body: the format's file, written while the server sends it, with at most `limit` rows
+    # The response body: the format's file, written while the server sends it, with at most `limit`
+    # rows. Instrumented as export.infotable (payload: table, format, rows written).
     def body(format, table:, columns:, query:, limit: nil)
       Enumerator.new do |out|
-        batches = Enumerator.new { |batch_out| each_batch(query, limit) { |batch| batch_out << batch } }
-        format.writer.new(table, columns).write(batches) { |chunk| out << chunk }
+        ActiveSupport::Notifications.instrument("export.infotable", table: table.name, format: format.name, rows: 0) do |payload|
+          batches = Enumerator.new do |batch_out|
+            each_batch(query, limit) do |batch|
+              payload[:rows] += batch.size
+              batch_out << batch
+            end
+          end
+          format.writer.new(table, columns).write(batches) { |chunk| out << chunk }
+        end
       end
     end
 

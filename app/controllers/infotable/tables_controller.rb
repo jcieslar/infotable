@@ -131,12 +131,16 @@ module Infotable
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
-    # frame: the whole frame is rendered, with its footer totals and scope tab counts
+    # frame: the whole frame is rendered, with its footer totals and scope tab counts.
+    # Instrumented as query.infotable (payload: table, rows, total, page, per_page).
     def process_table_request(frame: false)
-      @query = @table_query.relation
-      start_frame_queries if frame
-      @pagy, @records = @table_query.paginate(@query)
-      @page_out_of_range = @pagy.page != @table_query.page # past the end: the first page instead
+      ActiveSupport::Notifications.instrument("query.infotable", table: @table_class.name) do |payload|
+        @query = @table_query.relation
+        start_frame_queries if frame
+        @pagy, @records = @table_query.paginate(@query)
+        @page_out_of_range = @pagy.page != @table_query.page # past the end: the first page instead
+        payload.merge!(rows: @records.size, total: @pagy.count, page: @pagy.page, per_page: @table_query.per_page)
+      end
     end
 
     # With an async query executor (config.active_record.async_query_executor) the footer totals and
