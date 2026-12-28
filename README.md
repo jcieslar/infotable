@@ -305,7 +305,7 @@ column :name, **options
 
 #### Virtual/Computed Columns
 
-For aggregated or computed columns (COUNT, SUM, subqueries, calculations), mark them as `virtual: true`:
+For aggregates of a grouped query (`COUNT`, `SUM`, `AVG`...), mark the column `virtual: true` and give the aggregate as `virtual_sql:`. For a value with one result per row (a subquery, a calculation, a joined table's column), give the expression as `sql:` instead: in `HAVING`, without a `GROUP BY`, its filters would fail.
 
 ```ruby
 query do
@@ -331,11 +331,9 @@ column :products_count,
 ```
 
 **Why `virtual: true` and `virtual_sql`?**
-- Aggregated columns require `HAVING` clause for filtering (not `WHERE`)
-- The `virtual_sql` option provides the SQL expression used in both HAVING and ORDER BY clauses
-- InfoTable automatically uses the correct SQL clauses for filtering and sorting
-- Works with all filter types
-- See [docs/virtual_columns.md](docs/virtual_columns.md) for detailed examples
+- Filters on an aggregate go in `HAVING`, not `WHERE`.
+- `virtual_sql` is the expression without its alias. Filters and sorting use it: without it, sorting by the column fails.
+- See [docs/virtual_columns.md](docs/virtual_columns.md) for both kinds of column, with examples.
 
 #### Association columns
 
@@ -374,8 +372,8 @@ column :editor_email, association: { name: :editor, label: :email } # the column
 | `filter_options` | Array/Proc | `nil` | Options for select filters (`["a", "b"]`, `[["Label", value]]` or a Proc) |
 | `filter_options_cache` | Duration | `nil` | Cache a Proc's result with `Rails.cache`, e.g. `5.minutes`. Keyed per table and column, so do not use it for options that depend on the current user |
 | `filter_options_limit` | Integer | `max_filter_options` | Most `<option>`s rendered for this filter; the drawer says when the list was cut. For big lists use a text filter instead |
-| `virtual` | Boolean | `false` | Mark column as virtual/computed (aggregates, subqueries) - uses HAVING for filters |
-| `virtual_sql` | String | `nil` | SQL expression for virtual columns (used in HAVING and ORDER BY clauses, without AS alias) |
+| `virtual` | Boolean | `false` | The value is an aggregate of a grouped query: filters go in `HAVING` (see [Virtual/Computed Columns](#virtualcomputed-columns)) |
+| `virtual_sql` | String | `nil` | The aggregate's SQL expression, without its `AS` alias, for `HAVING` and `ORDER BY` |
 | `sql` | String | `nil` | Row-level SQL expression to filter and search on instead of the column (e.g. `"comments.post_id"`). Not an aggregate, so it goes in `WHERE` |
 | `sort_sql` | String | `nil` | SQL expression to sort by (e.g. `"authors.name"` for an association column) |
 | `value` | Proc | `nil` | Computes the cell value from the record: `value: ->(post) { post.author.name }` |
