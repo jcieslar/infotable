@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Test helpers for host apps: `require "infotable/test_helpers"` and `include Infotable::TestHelpers` (Minitest or RSpec), then `result = run_infotable(UsersTable, search: "ann", filters: { status: "active" }, sort: { name: :asc }, scope: :active, page: 1, per_page: 25, as: user)` runs the table without a browser, through the same code as the engine's endpoint: `authorize` (`Infotable::TestHelpers::Forbidden` when it refuses), the `query`, the scope tab, filters, search, sort and the page. The params are encoded as a URL and parsed back, so the table gets what a browser's request gives it. `as:` is the blocks' `controller`: a user becomes `current_user` (with `params`), anything that responds to `current_user` is passed as it is. The result has `records`, `ids`, `total`, `page`, `cell(record, :name)` (the formatted text), `cell_html`, `column_names`, `footer` (the `aggregate:` values) and `scope_counts`; `assert_infotable_includes` / `assert_infotable_excludes` check the page's rows. The MCP server's `describe_dsl` lists them. See "Testing your tables" in the README.
+
+### Changed
+- The table's request handling (params, query, scope, filters, search, sort, pagination, scope tab counts) moved from `Infotable::TablesController` into `Infotable::TableQuery`, which the test helpers share. Behavior is unchanged.
+
 ## 1.8.0
 
 ### Added
