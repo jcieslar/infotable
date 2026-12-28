@@ -66,6 +66,7 @@ The table sorts and pages on the server. The installer needs Tailwind CSS v4 in 
 - [Pagy](https://github.com/ddnexus/pagy) 43 (installed as a dependency)
 - Tailwind CSS v4 in your app - **Required for styling**: `tailwindcss-rails` 4.3 or newer (its support for engines starts there), or Tailwind v4 from npm (`cssbundling-rails`). See [docs/tailwind.md](docs/tailwind.md)
 - Hotwire (Turbo + Stimulus)
+- Optional: the `caxlsx` gem for XLSX export, Action Cable for live updates, the `mcp` gem for the MCP server. See [Optional features](docs/installation.md#optional-features)
 
 **Note:** InfoTable uses pure Tailwind CSS utility classes for all styling. No custom CSS is included or required. The gem does not depend on `tailwindcss-rails`: Tailwind is your app's build tool, and your build compiles the gem's classes with your own. A dependency would add a CSS build tool to every bundle, tie your Tailwind version to the gem's and rule out a Node build.
 
@@ -112,7 +113,7 @@ InfoTable works seamlessly with:
 - **vite**
 - Other JavaScript bundlers
 
-The installer automatically detects and configures your setup.
+The installer detects your setup and registers the Stimulus controllers for it. [docs/bundlers.md](docs/bundlers.md) says how it decides and how to register the controllers by hand.
 
 ---
 
@@ -1228,7 +1229,7 @@ The export button downloads every row that matches the current scope, filters, s
 export_formats :csv, :xlsx, :json
 ```
 
-With one format the toolbar has an "Export CSV" button; with several, an "Export" menu with a link per format (on the rail, the export icon opens it). The links are `GET /infotable/tables/:name/export.:format` with the table's params; a format the table does not offer is a 404.
+With one format the toolbar has an "Export CSV" button ("Export Excel", "Export JSON"); with several, an "Export" menu with a link per format (on the rail, the export icon opens it). The links are `GET /infotable/tables/:name/export.:format` with the table's params; a format the table does not offer is a 404.
 
 | Format | File |
 |--------|------|
@@ -1337,7 +1338,7 @@ After a save the row is read again through the table's query, so computed column
 document.addEventListener("infotable:row-updated", (event) => console.log(event.detail.recordId))
 ```
 
-**Security.** Editing uses two engine routes, `GET /tables/:table_name/rows/:id/edit` and `PATCH /tables/:table_name/rows/:id`, with the checks in this order:
+**Security.** Editing uses two engine routes, `GET /infotable/tables/:table_name/rows/:id/edit` and `PATCH /infotable/tables/:table_name/rows/:id`, with the checks in this order:
 
 1. The table's `authorize` (403).
 2. The row is looked up through the table's own query (`query` / `query_sql`, with your scoping, and its `limit` / `offset`), so a row the user cannot see in the table is a 404.

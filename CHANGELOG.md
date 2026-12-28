@@ -23,6 +23,7 @@
 - `on_export { |export| }` runs before every export is sent, for audit logs: `export.table`, `controller`, `format`, `rows`, `columns`, `filters`, `search`, `sort` and `scope` (an `Infotable::Export::Context`). An exception in it stops the export; a refused export does not call it.
 - Instrumentation: `query.infotable` (a page of rows: `table`, `rows`, `total`, `page`, `per_page`), `export.infotable` (an export file, published when its last row is written: `table`, `format`, `rows`) and `update.infotable` (a row edit: `table`, `id`, `attributes` (names), `saved`) and `batch.infotable` (a `handler:` batch action: `table`, `action`, `rows`, `selected`) through `ActiveSupport::Notifications`. See "Instrumentation" in the README.
 - `infotable:table --export-formats=csv xlsx --max-export-rows=50000`; the MCP server's `describe_dsl` lists `export_formats`, `max_export_rows`, `on_export` and the formats the app can offer, `list_tables` shows a table's formats and limit, `table_options` asks for them and `generate_table` takes `export_formats` and `max_export_rows`.
+- Guides in `docs/`: `upgrading.md` (1.8 to 1.9, with before and after code), `batch_actions.md` (`handler:` or `url:`, writing an endpoint, what is checked where) and `live_updates.md` (Action Cable setup, broadcasting, the security model). `docs/installation.md` shows what the installer writes for each bundler and which features need another gem. `script/check_docs.rb` (run by the test suite) checks that the docs' Ruby blocks parse and their links resolve.
 
 ### Changed
 - Export links no longer have the `download` attribute (the response is an attachment either way), so a refused export shows its message instead of a failed download. The table controller's export action is `infotable--table#export` (was `exportCsv`), and the CSV writing moved from `Infotable::TablesController` into `Infotable::Export::Csv`; the CSV is unchanged.
@@ -40,6 +41,7 @@
 - `slim_rows` and `slim_rows_enabled?` print a deprecation warning and go away in 2.0. Use `row_size :slim` instead. For `slim_rows false`, leave `row_size` out. Warnings come from `Infotable.deprecator`, which is registered in `Rails.application.deprecators`, so `config.active_support.deprecation` (`:raise`, `:log`, ...) applies to it.
 
 ### Fixed
+- `docs/virtual_columns.md` showed subquery and calculated columns with `virtual: true` and `virtual_sql:`. Their filters go in `HAVING` and fail on a query without `GROUP BY`; such columns take `sql:`, which the guide now shows. The README's infinite scroll example sorted by a `posts.author` column that does not exist; it uses `association: true` now.
 - The README's "Table with Custom Formatters" example built HTML with `"<code>#{value}</code>".html_safe`, so it rendered values unescaped (XSS). It now uses `tag.code(value, class: "font-mono")`, which escapes the value.
 
 ### Upgrade notes
