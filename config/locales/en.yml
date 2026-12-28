@@ -125,7 +125,25 @@ en:
       select_all: "Select all rows"
       select_row: "Select row"
       select_all_matching: "Select all %{count} matching"
-      truncated: "Only the first %{max} rows are selected"
+      applies_to: "%{count} of %{total}"
+      applies_to_none: "Applies to none of the selected rows"
+      send_first: "Only the first %{max} of the %{count} selected rows can be sent. Send them?"
+      cancel: "Cancel"
+      dismiss: "Dismiss"
+      done:
+        one: "%{label}: %{count} row"
+        few: "%{label}: %{count} rows"
+        many: "%{label}: %{count} rows"
+        other: "%{label}: %{count} rows"
+      skipped:
+        one: "%{count} selected row was skipped: the action does not apply to it."
+        few: "%{count} selected rows were skipped: the action does not apply to them."
+        many: "%{count} selected rows were skipped: the action does not apply to them."
+        other: "%{count} selected rows were skipped: the action does not apply to them."
+      none: "%{label}: the action applies to none of the selected rows."
+      failed: "The action could not be run. Please try again."
+      field_blank: "%{field} is required"
+      field_inclusion: "%{field}: choose one of the options"
 
     editing:
       hint: "Press Enter or F2 to edit, Escape to cancel"

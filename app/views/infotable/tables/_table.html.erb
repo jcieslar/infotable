@@ -106,10 +106,15 @@
     </div>
     <% end %>
 
-    <%# Batch action bar: shown while rows are selected %>
+    <%# Batch actions: the bar shown while rows are selected, and the message of a `handler:` action %>
     <% if table_class.batch_action_list.any? %>
+      <div id="<%= table_name %>_batch_flash" data-infotable--table-target="batchFlash"></div>
+      <template data-infotable--table-target="batchFailure" data-text="<%= t('infotable.batch.failed') %>"><%= render "infotable/tables/batch_flash", kind: :alert, message: t("infotable.batch.failed") %></template>
       <div class="hidden flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-indigo-100 bg-indigo-50"
-           data-infotable--table-target="batchBar">
+           data-infotable--table-target="batchBar"
+           data-applies-template="<%= t('infotable.batch.applies_to', count: '__COUNT__', total: '__TOTAL__') %>"
+           data-applies-none="<%= t('infotable.batch.applies_to_none') %>"
+           data-send-first-template="<%= t('infotable.batch.send_first', max: '__MAX__', count: '__COUNT__') %>">
         <div class="flex items-center gap-3 text-sm text-indigo-900">
           <span data-infotable--table-target="batchCount"
                 data-template="<%= t('infotable.batch.selected', count: '__COUNT__') %>"></span>
@@ -120,22 +125,17 @@
                   data-action="click->infotable--table#selectAllMatching"
                   data-template="<%= t('infotable.batch.select_all_matching', count: '__COUNT__') %>"
                   class="text-indigo-600 hover:text-indigo-800 underline font-medium"></button>
-          <span hidden data-infotable--table-target="batchNote"
-                data-template="<%= t('infotable.batch.truncated', max: '__MAX__') %>"
-                class="text-amber-700"></span>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <% table_class.batch_action_list.each do |action| %>
-            <button type="button"
-                    data-action="click->infotable--table#runBatchAction"
-                    data-batch-name="<%= action[:name] %>"
-                    data-batch-url="<%= action[:url] %>"
-                    data-batch-method="<%= action[:method] %>"
-                    data-batch-confirm="<%= action[:confirm] %>"
-                    class="<%= infotable_batch_button_classes(action[:color]) %>"><%= action[:label] %></button>
+            <button type="button" <%= tag.attributes(data: infotable_batch_action_data(table_name, action)) %>
+                    class="<%= infotable_batch_button_classes(action.color) %>"><%= action.label %><% if action.conditional? %> <span data-batch-applies hidden class="ml-1.5 text-xs font-normal opacity-80"></span><% end %></button>
           <% end %>
         </div>
       </div>
+      <% table_class.batch_action_list.select(&:dialog?).each do |action| %>
+        <%= render "infotable/tables/batch_dialog", action: action, dialog_id: infotable_batch_dialog_id(table_name, action), theme: theme %>
+      <% end %>
     <% end %>
 
     <%# Main content frame %>

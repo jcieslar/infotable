@@ -37,7 +37,7 @@ module Infotable
           toolbar: table.toolbar_mode,
           theme: table.table_theme.name,
           theme_switcher: table.theme_switcher_themes,
-          batch_actions: table.batch_action_list.map { _1[:name] },
+          batch_actions: table.batch_action_list.map { |action| { name: action.name, runs: action.handled? ? :handler : action.url, if: action.conditional?, fields: action.fields.map(&:name) } },
           row_click: table.row_click?,
           row_detail: table.row_detail?,
           live_updates: table.live_updates?,
@@ -64,7 +64,7 @@ module Infotable
           formatters: Infotable::Formatters.built_in.keys,
           toolbar_modes: %i[header rail],
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
-                             toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions authorize export_columns
+                             toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions batch_action authorize export_columns
                              table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
                              scope scope_counts theme_switcher row_detail live_updates],
           themes: Infotable::Themes.names,
@@ -74,7 +74,13 @@ module Infotable
           cell_partial: { option: "partial: \"orders/status\"", locals: %i[record value column], not_with: :formatter },
           live_updates: { broadcasts: %w[Infotable.broadcast_row_update(TableClass,record,to:) Infotable.broadcast_row_remove(TableClass,record,to:) Infotable.broadcast_refresh(TableClass,to:)],
                           note: "call from after_commit; to: is what the live_updates block returns. A broadcast names the row, each page re-reads it through authorize and the query" },
-          batch_action_options: { required: %i[url], optional: %i[label method confirm color], methods: Infotable::BatchActions::METHODS, colors: Infotable::BatchActions::COLORS },
+          batch_action_options: {
+            one_of: %i[url handler], optional: Infotable::BatchAction::OPTIONS - %i[url handler],
+            methods: Infotable::BatchAction::METHODS, colors: Infotable::BatchAction::COLORS,
+            handler: "->(records, fields, controller) { } run by the engine: records is a relation of the selected rows; a String it returns is the message",
+            if: "->(record, controller) { } per row: the action applies to the rows it accepts",
+            fields: { types: Infotable::Editor::AS, options: Infotable::BatchAction::Field::KEYS }
+          },
           generate_table_options: Infotable::Generators::TableGenerator.class_options.keys,
           test_helpers: {
             require: "infotable/test_helpers", include: "Infotable::TestHelpers",
@@ -112,6 +118,7 @@ module Infotable
             { param: "theme", ask: "Look: default, compact (dense grid) or comfortable (larger text, zebra rows)?", choices: Infotable::Themes.names, default: "default" },
             { param: "theme_switcher", ask: "Let users switch between compact, default and comfortable?", default: false },
             { param: "checkbox", ask: "Row selection column?", default: false },
+            { param: "batch_actions", ask: "Bulk actions on the selected rows (names, e.g. archive publish), run by the engine?", default: "none" },
             { param: "row_click", ask: "Clicking a row opens it (needs row_link)?", default: false },
             { param: "infinite_scroll", ask: "Infinite scroll instead of pages?", default: false },
             { param: "editable", ask: "Which columns can users edit in the table?", choices: columns - [ model.primary_key ], default: "none" },

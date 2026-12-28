@@ -14,5 +14,6 @@ Rails.application.routes.draw do
   resources :comments, only: [ :index ]
   resources :themes, only: [ :index ]
   resources :editing, only: [ :index ]
+  resources :moderation, only: [ :index ]
   get "rows", to: "row_demos#index", as: :row_demos
 end

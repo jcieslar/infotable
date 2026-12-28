@@ -170,6 +170,17 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_equal %i[compact default comfortable], table.theme_switcher_themes
   end
 
+  test "--batch-actions writes an action the engine runs for each name, its handler left to write" do
+    run_generator [ "User", "--only=name", "--batch-actions", "archive", "Mark read" ]
+    table = load_table(generated("app/infotable/users_table.rb"), "GeneratedBatchTable")
+
+    assert_equal %i[archive mark_read], table.batch_action_list.map(&:name)
+    archive = table.find_batch_action(:archive)
+    assert archive.handled?
+    assert_equal "Archive %{count} rows?", archive.confirm
+    assert_raises(NotImplementedError) { archive.call(User.none, {}, nil) }
+  end
+
   test "namespaced models go into a matching folder and module" do
     module_name = "GenSpace"
     Object.const_set(module_name, Module.new)

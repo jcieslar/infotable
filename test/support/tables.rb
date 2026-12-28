@@ -275,3 +275,31 @@ class BalanceEditTable < Infotable::Base
   column :name, editable: true
   column :balance, type: :decimal, editable: true
 end
+
+# Batch actions the engine runs: hidden posts are outside the query, `if:` and the fields are checked
+# again by the server
+class BatchPostsTable < Infotable::Base
+  query { Post.where.not(status: "hidden") }
+  batch_actions do
+    action :touch, handler: ->(posts) { posts.update_all(views_count: 1) }
+    action :publish, if: ->(post) { post.status == "draft" }, handler: ->(posts) { posts.update_all(status: "published") }
+    action :retitle, fields: { title: { required: true }, kind: { options: %w[news blog] }, notify: :checkbox },
+                     handler: ->(posts, fields, controller) {
+                       posts.update_all(title: fields[:title], category: fields[:kind], featured: fields[:notify] == "1")
+                       "Retitled by #{controller.params[:who]}"
+                     }
+    action :refuse, handler: ->(_posts) { { alert: "Not today" } }
+    action :export, url: "/posts/batch"
+  end
+  scope :all
+  scope :drafts do |query| query.where(status: "draft") end
+  column :title, searchable: true
+  column :status, filterable: true, filter_type: :select, filter_options: %w[draft published]
+end
+
+class GuardedBatchTable < Infotable::Base
+  query { Post.all }
+  authorize { |controller| controller.params[:let_me_in] == "1" }
+  batch_action :touch, handler: ->(posts) { posts.update_all(views_count: 1) }
+  column :title
+end

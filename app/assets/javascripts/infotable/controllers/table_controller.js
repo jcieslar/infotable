@@ -21,11 +21,12 @@ export default class extends Controller {
     rowUrl: String
   }
 
-  static targets = ["filterCount", "exportButton", "exportButtonText", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote", "live"]
+  static targets = ["filterCount", "exportButton", "exportButtonText", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchFlash", "batchFailure", "live"]
 
   // Target callbacks (rowCheckboxTargetConnected) can fire before connect(), so state lives here
   initialize() {
-    this.selected = new Set()
+    this.selected = new Map()
+    this.allMatching = null
     this.selectionScope = null
     this.totalCount = null
     // Loaded row checkboxes and how many are ticked, counted as they come and go, so the header
@@ -462,6 +463,11 @@ export default class extends Controller {
   // ---- Batch selection ------------------------------------------------------
   // The selection survives page changes and infinite scroll. It is cleared when
   // the rows it refers to change meaning: a different search, filter or sort.
+  //
+  // It is the rows the user ticked (`selected`: id => the names of the batch actions with an `if:`
+  // that apply to the row, read from its checkbox), or after "select all N matching" every row
+  // matching the table's state except the ones unticked since (`allMatching.except`). No ids are
+  // collected for "all matching": a `handler:` action sends the state and the server finds the rows.
 
   syncSelectionScope(frame) {
     if (!frame?.src) return
@@ -480,7 +486,9 @@ export default class extends Controller {
 
   // Fires for rows added later (next page, infinite scroll) so they pick up the selection
   rowCheckboxTargetConnected(checkbox) {
-    checkbox.checked = this.selected.has(checkbox.value)
+    checkbox.checked = this.isSelected(checkbox.value)
+    // A row rendered again (after an edit) says which actions apply to it now
+    if (checkbox.checked && !this.allMatching) this.selected.set(checkbox.value, this.rowActions(checkbox))
     this.rowBoxCount++
     if (checkbox.checked) this.checkedRowBoxCount++
     this.scheduleRenderSelection()
@@ -504,24 +512,50 @@ export default class extends Controller {
 
   toggleRow(event) {
     const checkbox = event.currentTarget
-    checkbox.checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
+    this.select(checkbox, checkbox.checked)
     this.checkedRowBoxCount += checkbox.checked ? 1 : -1
-    this.renderSelection()
+    this.selectionCount() === 0 ? this.clearSelection() : this.renderSelection()
   }
 
+  // The header checkbox: every loaded row. Unticking it with every matching row selected clears all.
   toggleAll(event) {
     const checked = event.currentTarget.checked
+    if (!checked && this.allMatching) return this.clearSelection()
+
     this.rowCheckboxTargets.forEach(checkbox => {
       checkbox.checked = checked
-      checked ? this.selected.add(checkbox.value) : this.selected.delete(checkbox.value)
+      this.select(checkbox, checked)
     })
     this.checkedRowBoxCount = checked ? this.rowBoxCount : 0
     this.renderSelection()
   }
 
+  select(checkbox, checked) {
+    const id = checkbox.value
+    if (this.allMatching) {
+      checked ? this.allMatching.except.delete(id) : this.allMatching.except.add(id)
+    } else {
+      checked ? this.selected.set(id, this.rowActions(checkbox)) : this.selected.delete(id)
+    }
+  }
+
+  // The names of the batch actions with an `if:` that apply to the row (null: the table has none)
+  rowActions(checkbox) {
+    const names = checkbox.dataset.batchActions
+    return names === undefined ? null : names.split(" ").filter(Boolean)
+  }
+
+  isSelected(id) {
+    return this.allMatching ? !this.allMatching.except.has(id) : this.selected.has(id)
+  }
+
+  selectionCount() {
+    return this.allMatching ? Math.max((this.totalCount ?? 0) - this.allMatching.except.size, 0) : this.selected.size
+  }
+
   clearSelection() {
     this.selected.clear()
-    this.hideBatchNote()
+    this.allMatching = null
     this.rowCheckboxTargets.forEach(checkbox => { checkbox.checked = false })
     this.checkedRowBoxCount = 0
     this.renderSelection()
@@ -534,12 +568,13 @@ export default class extends Controller {
   }
 
   renderSelection() {
-    const count = this.selected.size
+    const count = this.selectionCount()
 
     const batchBar = this.firstTarget("batchBar")
     if (batchBar) {
       batchBar.classList.toggle("hidden", count === 0)
       batchBar.classList.toggle("flex", count > 0)
+      this.renderBatchButtons(batchBar, count)
     }
     const batchCount = this.firstTarget("batchCount")
     if (batchCount) {
@@ -558,99 +593,220 @@ export default class extends Controller {
     // Offer "select all N matching" once every loaded row is ticked and more rows match
     const selectAllMatching = this.firstTarget("selectAllMatching")
     if (selectAllMatching) {
-      const offer = this.idsUrlValue !== "" && allOnPageChecked && this.totalCount !== null && this.totalCount > count
+      const offer = !this.allMatching && allOnPageChecked && this.totalCount !== null && this.totalCount > count
       selectAllMatching.hidden = !offer
       if (offer) {
         selectAllMatching.textContent = selectAllMatching.dataset.template.replace("__COUNT__", this.totalCount)
       }
     }
 
+    // ids: the ticked rows (none with every matching row selected: `all` is true, `count` says how many)
     this.element.dispatchEvent(new CustomEvent("infotable:selection-changed", {
       bubbles: true,
-      detail: { table: this.nameValue, ids: Array.from(this.selected) }
+      detail: { table: this.nameValue, ids: Array.from(this.selected.keys()), all: this.allMatching !== null, count }
     }))
   }
 
-  // Fetches the ids of every row matching the current filters and search (not just the loaded
-  // pages) and adds them to the selection. The server caps the list (max_select_all).
-  async selectAllMatching(event) {
-    const button = event.currentTarget
+  // A button of an action with an `if:` says how many selected rows it applies to ("2 of 5"), and
+  // is disabled when it applies to none. With every matching row selected only the server knows.
+  renderBatchButtons(batchBar, count) {
+    batchBar.querySelectorAll("button[data-batch-conditional]").forEach(button => {
+      const applies = this.appliesTo(button.dataset)
+      button.disabled = applies === 0
+      button.title = applies === 0 ? batchBar.dataset.appliesNone : ""
+      const badge = button.querySelector("[data-batch-applies]")
+      if (!badge) return
+      badge.hidden = applies === null || applies === count
+      badge.textContent = batchBar.dataset.appliesTemplate.replace("__COUNT__", applies).replace("__TOTAL__", count)
+    })
+  }
+
+  // How many selected rows an action applies to (null: unknown, every matching row is selected)
+  appliesTo(action) {
+    if (!action.batchConditional) return this.selectionCount()
+    if (this.allMatching) return null
+
+    return this.applicableIds(action).length
+  }
+
+  applicableIds(action) {
+    const ids = []
+    for (const [id, names] of this.selected) {
+      if (!action.batchConditional || names?.includes(action.batchName)) ids.push(id)
+    }
+    return ids
+  }
+
+  // Every row matching the table's state, without collecting their ids
+  selectAllMatching() {
+    if (this.totalCount === null) return
+
+    this.selected.clear()
+    this.allMatching = { except: new Set() }
+    this.rowCheckboxTargets.forEach(checkbox => { checkbox.checked = true })
+    this.checkedRowBoxCount = this.rowBoxCount
+    this.renderSelection()
+  }
+
+  // A button of the batch bar: the action's dialog when it has fields, else its confirm, then send
+  runBatchAction(event) {
+    const action = event.currentTarget.dataset
+    const count = this.appliesTo(action) ?? this.selectionCount()
+    if (count === 0 || this.batchRunning) return
+
+    if (action.batchDialog) return this.openBatchDialog(action, count)
+    if (action.batchConfirm && !window.confirm(action.batchConfirm.replace("%{count}", count))) return
+    this.sendBatch(action)
+  }
+
+  openBatchDialog(action, count) {
+    const dialog = document.getElementById(action.batchDialog)
+    if (!dialog) return
+
+    dialog.querySelector("form").reset()
+    dialog.querySelector('[role="alert"]')?.replaceChildren()
+    const confirm = dialog.querySelector("[data-batch-confirm-text]")
+    if (confirm) confirm.textContent = confirm.dataset.template.replace("%{count}", count)
+    this.dialogAction = action
+    dialog.showModal()
+  }
+
+  // The dialog's form passed the browser's checks (required): send its values with the selection
+  submitBatchDialog(event) {
+    event.preventDefault() // Turbo leaves a prevented submission alone
+    if (this.batchRunning || !this.dialogAction) return
+
+    const form = event.currentTarget
+    this.sendBatch(this.dialogAction, Object.fromEntries(new FormData(form)), form.closest("dialog"))
+  }
+
+  closeBatchDialog(event) {
+    event.currentTarget.closest("dialog")?.close()
+  }
+
+  dismissBatchFlash() {
+    this.firstTarget("batchFlash")?.replaceChildren()
+  }
+
+  // Sends the selection to the action as a JSON body: any number of ids (form fields stop at Rack's
+  // 4096 params). A `handler:` action gets the table's state in its query string and, for every
+  // matching row, no ids at all; it answers with a Turbo Stream (message and table reload). A `url:`
+  // action gets ids (and fields), like before; a GET one is a visit with ids[] in the URL.
+  async sendBatch(action, fields = null, dialog = null) {
+    const handled = action.batchHandled === "true"
+    this.dismissBatchFlash()
+
+    let body
+    if (handled) {
+      body = this.allMatching ? { all: true, except: Array.from(this.allMatching.except) } : { ids: Array.from(this.selected.keys()) }
+    } else {
+      const ids = this.allMatching ? await this.fetchMatchingIds(action, dialog) : this.applicableIds(action)
+      if (!ids) return
+      body = { ids }
+    }
+    if (fields) body.fields = fields
+
+    const method = (action.batchMethod || "post").toLowerCase()
+    const url = new URL(action.batchUrl, window.location.href)
+    if (method === "get") return this.visitBatch(url, body)
+    if (handled) this.frameParams().forEach((value, key) => url.searchParams.append(key, value))
+
+    this.batchRunning = true
+    this.submitJson(url, method, body, ({ success, fetchResponse }) => {
+      this.batchRunning = false
+      if (success) {
+        dialog?.close()
+        this.clearSelection()
+      } else if (handled && !fetchResponse?.contentType?.startsWith("text/vnd.turbo-stream.html")) {
+        this.showBatchMessage(null, dialog) // a 403 or a crash: no message of the server's
+      }
+    })
+  }
+
+  // The content frame's params: the table's scope, filters, search, sort, page and theme
+  frameParams() {
     const frame = document.getElementById(`${this.nameValue}_content`)
-    if (!frame || !this.idsUrlValue) return
+    const src = frame && (frame.src || frame.getAttribute("src"))
+    const params = src ? new URL(src, window.location.href).searchParams : new URLSearchParams()
+    params.delete("format")
+    return params
+  }
 
-    const params = new URL(frame.src || frame.getAttribute("src"), window.location.href).searchParams
-    ;["page", "per_page", "sort", "sort_column", "sort_direction", "format"].forEach(key => params.delete(key))
+  // The ids of every matching row (less the unticked ones) for a `url:` action, only the rows its
+  // `if:` accepts. The server sends at most max_select_all; sending fewer is the user's to accept.
+  async fetchMatchingIds(action, dialog) {
+    const params = this.frameParams()
+    ;["page", "per_page"].forEach(key => params.delete(key))
+    if (action.batchConditional) params.set("batch_action", action.batchName)
 
-    button.disabled = true
+    const batchBar = this.firstTarget("batchBar")
     try {
       const response = await fetch(`${this.idsUrlValue}?${params}`, { headers: { Accept: "application/json" }, credentials: "same-origin" })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const { ids, truncated } = await response.json()
 
-      ids.forEach(id => this.selected.add(String(id)))
-      const boxes = this.rowCheckboxTargets
-      boxes.forEach(box => { box.checked = this.selected.has(box.value) })
-      this.checkedRowBoxCount = boxes.filter(box => box.checked).length
-      this.renderSelection()
-      if (truncated) this.showBatchNote(ids.length)
+      const except = this.allMatching?.except ?? new Set()
+      const picked = ids.map(String).filter(id => !except.has(id))
+      if (picked.length === 0) {
+        this.showBatchMessage(batchBar.dataset.appliesNone, dialog)
+        return null
+      }
+      const question = batchBar.dataset.sendFirstTemplate.replace("__MAX__", picked.length).replace("__COUNT__", this.selectionCount())
+      return truncated && !window.confirm(question) ? null : picked
     } catch (e) {
-      console.warn("Could not select all matching rows", e)
-    } finally {
-      button.disabled = false
+      console.warn("Could not collect the matching rows", e)
+      this.showBatchMessage(null, dialog)
+      return null
     }
   }
 
-  showBatchNote(max) {
-    if (!this.hasBatchNoteTarget) return
-    this.batchNoteTarget.textContent = this.batchNoteTarget.dataset.template.replace("__MAX__", max)
-    this.batchNoteTarget.hidden = false
+  visitBatch(url, { ids, fields }) {
+    ids.forEach(id => url.searchParams.append("ids[]", id))
+    Object.entries(fields || {}).forEach(([name, value]) => url.searchParams.append(`fields[${name}]`, value))
+    window.Turbo ? window.Turbo.visit(url.toString()) : window.location.assign(url.toString())
   }
 
-  hideBatchNote() {
-    if (this.hasBatchNoteTarget) this.batchNoteTarget.hidden = true
+  // A hidden form that Turbo submits with `body` as JSON in place of its fields, so Turbo handles
+  // the answer like any form's: it follows a redirect and renders a Turbo Stream. Other verbs go as
+  // a POST with X-HTTP-Method-Override (what Rails' _method field does), so a redirect stays a GET.
+  // The form stays in the page until Turbo is done: a Turbo Stream answer is rendered only when the
+  // request's events reach the document.
+  submitJson(url, method, body, done) {
+    const form = document.createElement("form")
+    form.method = "post"
+    form.action = url.toString()
+    form.hidden = true
+    form.dataset.turbo = "true"
+    form.addEventListener("turbo:before-fetch-request", event => {
+      const { fetchOptions } = event.detail
+      fetchOptions.body = JSON.stringify(body)
+      fetchOptions.headers["Content-Type"] = "application/json"
+      if (method !== "post") fetchOptions.headers["X-HTTP-Method-Override"] = method.toUpperCase()
+    })
+    form.addEventListener("turbo:submit-end", event => {
+      form.remove()
+      done(event.detail)
+    })
+    document.body.appendChild(form)
+    form.requestSubmit()
   }
 
-  // Sends the selected ids as ids[] to the action's URL. GET navigates; other verbs
-  // submit a form (with Rails' _method override and the CSRF token).
-  runBatchAction(event) {
-    const button = event.currentTarget
-    const ids = Array.from(this.selected)
-    if (ids.length === 0) return
-
-    const confirmText = button.dataset.batchConfirm
-    if (confirmText && !window.confirm(confirmText.replace("%{count}", ids.length))) return
-
-    const method = (button.dataset.batchMethod || "post").toLowerCase()
-    const url = button.dataset.batchUrl
-
-    if (method === "get") {
-      const target = new URL(url, window.location.href)
-      ids.forEach(id => target.searchParams.append("ids[]", id))
-      window.Turbo ? window.Turbo.visit(target.toString()) : window.location.assign(target.toString())
+  // A message of the browser's own (the request failed, nothing to send): in the open dialog, else
+  // above the table. Without a text, the failure message.
+  showBatchMessage(text, dialog = null) {
+    const template = this.firstTarget("batchFailure")
+    text ??= template?.dataset.text
+    const error = dialog?.open && dialog.querySelector('[role="alert"]')
+    if (error) {
+      error.textContent = text
       return
     }
 
-    const form = document.createElement("form")
-    form.method = "post"
-    form.action = url
-    form.hidden = true
-
-    const field = (name, value) => {
-      const input = document.createElement("input")
-      input.type = "hidden"
-      input.name = name
-      input.value = value
-      form.appendChild(input)
-    }
-
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.content
-    if (csrf) field("authenticity_token", csrf)
-    if (method !== "post") field("_method", method)
-    ids.forEach(id => field("ids[]", id))
-
-    document.body.appendChild(form)
-    form.requestSubmit()
-    form.remove()
+    const flash = this.firstTarget("batchFlash")
+    if (!flash || !template) return
+    const message = template.content.cloneNode(true)
+    message.querySelector("p").textContent = text
+    flash.replaceChildren(message)
   }
 
   // Shift+click on a sortable header adds/toggles the column in the multi-sort list

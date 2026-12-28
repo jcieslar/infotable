@@ -80,6 +80,31 @@ module Infotable
       editor.input[:required] || record.public_send(editor.attribute).nil? ? true : false
     end
 
+    def infotable_batch_dialog_id(table_name, action)
+      "#{table_name}_batch_#{action.name}"
+    end
+
+    # What the table controller needs to run a batch action: where to send the selection and how. A
+    # `handler:` action posts to the engine, which reads the table's state from the query string.
+    def infotable_batch_action_data(table_name, action)
+      {
+        action: "click->infotable--table#runBatchAction",
+        batch_name: action.name,
+        batch_url: action.handled? ? Infotable::Engine.routes.url_helpers.table_batch_action_path(table_name, action.name) : action.url,
+        batch_method: action.http_method,
+        batch_confirm: action.confirm,
+        batch_handled: action.handled? || nil,
+        batch_conditional: action.conditional? || nil,
+        batch_dialog: (infotable_batch_dialog_id(table_name, action) if action.dialog?)
+      }
+    end
+
+    # The names of the table's batch actions with an `if:` that apply to the record, for its checkbox
+    # (nil when the table has no such action)
+    def infotable_batch_actions_for(conditional_actions, record)
+      conditional_actions.select { _1.applies_to?(record, controller) }.map(&:name).join(" ") if conditional_actions.any?
+    end
+
     private
 
     def infotable_format_value(value, record, column, table_class)
@@ -397,7 +422,7 @@ module Infotable
     end
 
     def infotable_batch_button_classes(color)
-      "inline-flex items-center px-3 py-1.5 border text-sm font-medium rounded-lg transition-colors #{BATCH_BUTTON_COLORS.fetch(color, BATCH_BUTTON_COLORS[:default])}"
+      "inline-flex items-center px-3 py-1.5 border text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed #{BATCH_BUTTON_COLORS.fetch(color, BATCH_BUTTON_COLORS[:default])}"
     end
 
     # Query params are user input: only plain strings are echoed back into links
