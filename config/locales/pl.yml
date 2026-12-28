@@ -15,6 +15,7 @@ pl:
           csv: "CSV"
           xlsx: "Excel (.xlsx)"
           json: "JSON"
+        too_many_rows: "Pasuje ponad %{max} wierszy. Zawęź wyszukiwanie lub filtry, aby je wyeksportować."
       sort_hint: "Kliknij, aby sortować; Shift+klik dodaje kolumnę do sortowania"
       loading:
         initial: "Ładowanie danych..."

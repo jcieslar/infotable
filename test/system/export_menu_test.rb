@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class ExportMenuTest < ApplicationSystemTestCase
+  teardown { Infotable.reset_configuration! }
+
   def visit_products
     %w[Desk Chair Lamp].each { |name| Product.create!(name: name, stock_quantity: 5, price: 10) }
     visit "/products"
@@ -45,6 +47,23 @@ class ExportMenuTest < ApplicationSystemTestCase
       hrefs = %w[csv xlsx json].map { export_link(_1)[:href] }
       raise Capybara::ExpectationNotMet, hrefs.inspect unless hrefs.all? { _1.include?("search=desk") }
     end
+  end
+
+  test "an export of more rows than max_export_rows is not started: the table says to narrow the rows" do
+    Infotable.configuration.max_export_rows = 2
+    visit_products
+    path = current_path
+
+    find("summary", text: "Export").click
+    export_link(:json).click
+
+    assert_selector "[role=alert]", text: "More than 2 rows match. Narrow the search or filters to export them."
+    assert_no_selector "details[open]"
+    assert_equal path, current_path
+
+    fill_in "search", with: "desk"
+    assert_selector "turbo-frame#products_table_content tbody tr", count: 1
+    assert_no_selector "[role=alert]"
   end
 
   test "on the rail the menu opens next to its icon without toggling the drawer" do

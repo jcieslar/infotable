@@ -15,6 +15,7 @@ it:
           csv: "CSV"
           xlsx: "Excel (.xlsx)"
           json: "JSON"
+        too_many_rows: "Corrispondono più di %{max} righe. Restringi la ricerca o i filtri per esportarle."
       sort_hint: "Clicca per ordinare, Maiusc+clic aggiunge una colonna all'ordinamento"
       loading:
         initial: "Caricamento dati..."

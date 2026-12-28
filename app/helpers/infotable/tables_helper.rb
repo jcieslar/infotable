@@ -211,10 +211,14 @@ module Infotable
       Infotable::Engine.routes.url_helpers.table_export_path(options)
     end
 
-    # data-* of a link to an export format: the table controller's click action, and the format, by
-    # which the controller finds the link to keep its URL on the table's current columns and filters
+    # data-* of a link to an export format: the table controller's click action; the format, by which
+    # the controller finds the link to keep its URL on the table's current columns and filters; and the
+    # most rows the file may hold, with what the table says instead of exporting more
     def infotable_export_link_data(table_class, format)
-      { action: "click->infotable--table#export", turbo: false, export_format: format.name }
+      data = { action: "click->infotable--table#export", turbo: false, export_format: format.name }
+      limit = table_class.export_row_limit(format)
+      data.merge!(max_rows: limit, limit_message: t("infotable.table.export.too_many_rows", max: number_with_delimiter(limit))) if limit
+      data
     end
 
     # The turbo-frame an editor loads into: one per table for the cell being edited, one for the modal form

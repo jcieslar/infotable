@@ -14,7 +14,7 @@ export default class extends Controller {
     idsUrl: String
   }
 
-  static targets = ["filterCount", "exportButton", "exportButtonText", "exportMenu", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote"]
+  static targets = ["filterCount", "exportButton", "exportButtonText", "exportMenu", "exportNote", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote"]
 
   // Target callbacks (rowCheckboxTargetConnected) can fire before connect(), so state lives here
   initialize() {
@@ -156,6 +156,7 @@ export default class extends Controller {
     if (event.target.id === `${this.nameValue}_content`) {
       const total = parseInt(event.target.querySelector("[data-total-count]")?.dataset.totalCount, 10)
       this.totalCount = Number.isFinite(total) ? total : null
+      this.showExportNote(null)
     }
     this.syncSelectionScope(event.target)
     if (this.urlStateValue && event.target.id === `${this.nameValue}_content`) this.syncUrl(event.target)
@@ -858,9 +859,18 @@ export default class extends Controller {
   }
 
   // An export link was clicked: the browser downloads the file (the response is an attachment, the
-  // page stays), the button says "Exporting..." for a moment
-  export() {
+  // page stays), the button says "Exporting..." for a moment. When more rows match than the file may
+  // hold (`max_export_rows`) the table says so instead; the server refuses such an export too, which
+  // is all a table without a row count (countless) gets.
+  export(event) {
     this.closeExportMenu()
+    const max = parseInt(event.currentTarget.dataset.maxRows, 10)
+    if (Number.isFinite(max) && this.totalCount !== null && this.totalCount > max) {
+      event.preventDefault()
+      this.showExportNote(event.currentTarget.dataset.limitMessage)
+      return
+    }
+    this.showExportNote(null)
     if (!this.hasExportButtonTarget || !this.hasExportButtonTextTarget) return
 
     const button = this.exportButtonTarget
@@ -872,6 +882,14 @@ export default class extends Controller {
       button.classList.remove('opacity-75', 'cursor-wait')
       buttonText.textContent = originalText
     }, 500)
+  }
+
+  // message null hides the note
+  showExportNote(message) {
+    if (!this.hasExportNoteTarget) return
+
+    this.exportNoteTarget.textContent = message || ""
+    this.exportNoteTarget.hidden = !message
   }
 
   // Escape in the export menu closes it and returns to its button

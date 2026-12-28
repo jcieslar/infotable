@@ -15,6 +15,7 @@ de:
           csv: "CSV"
           xlsx: "Excel (.xlsx)"
           json: "JSON"
+        too_many_rows: "Mehr als %{max} Zeilen passen. Grenzen Sie Suche oder Filter ein, um sie zu exportieren."
       sort_hint: "Klicken zum Sortieren, Shift+Klick fügt eine Spalte zur Sortierung hinzu"
       loading:
         initial: "Daten werden geladen..."

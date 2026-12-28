@@ -15,6 +15,7 @@ en:
           csv: "CSV"
           xlsx: "Excel (.xlsx)"
           json: "JSON"
+        too_many_rows: "More than %{max} rows match. Narrow the search or filters to export them."
       sort_hint: "Click to sort, Shift+click to add a column to the sort"
       loading:
         initial: "Loading data..."

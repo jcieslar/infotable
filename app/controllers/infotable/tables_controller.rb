@@ -96,6 +96,7 @@ module Infotable
 
     # Every row matching the current scope, filters, search and sort (not one page), as a file in one
     # of the table's `export_formats` (export.xlsx; no extension: the first). Other formats are a 404.
+    # More rows than the table's `max_export_rows` are a 422 that says to narrow the search or filters.
     def export
       format = @table_class.export_format(scalar_param(:format))
       return head :not_found unless format
@@ -107,8 +108,15 @@ module Infotable
       requested = scalar_param(:visible_columns).to_s.split(",").map(&:strip)
       columns = @table_class.columns_for_export(requested)
 
+      limit = @table_class.export_row_limit(format)
+      rows = @table_query.count(query, up_to: limit && limit + 1)
+      if limit && rows > limit
+        return render plain: t("infotable.table.export.too_many_rows", max: helpers.number_with_delimiter(limit)), status: :unprocessable_entity
+      end
+
+      @table_class.notify_export(export_context(format, rows, columns))
       send_export_headers(format)
-      self.response_body = Infotable::Export.body(format, table: @table_class, columns: columns, query: query)
+      self.response_body = Infotable::Export.body(format, table: @table_class, columns: columns, query: query, limit: limit)
     end
 
     private
@@ -147,6 +155,15 @@ module Infotable
     def scalar_param(key)
       value = params[key]
       value.is_a?(String) ? value : nil
+    end
+
+    def export_context(format, rows, columns)
+      filters = @table_query.filters
+      Infotable::Export::Context.new(
+        table: @table_class, controller: self, format: format.name, rows: rows, columns: columns.map { _1[:name] },
+        filters: filters.respond_to?(:to_unsafe_h) ? filters.to_unsafe_h : {}, search: @table_query.search,
+        sort: @table_query.applied_sorts, scope: @table_query.scope&.name
+      )
     end
 
     # A streamed download: no buffering by nginx, no caching

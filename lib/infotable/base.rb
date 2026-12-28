@@ -65,7 +65,7 @@ module Infotable
         subclass.url_state_setting = nil
         subclass.resizable_columns_setting = nil
         subclass.edit_settings = { mode: nil, authorize: nil, update: nil } # mode nil = :inline
-        subclass.export_settings = { formats: nil } # formats nil = CSV only
+        subclass.export_settings = { formats: nil, on_export: nil } # formats nil = CSV only; :max_rows only once set
 
         inherit_from_parent(subclass)
       end
@@ -844,6 +844,36 @@ module Infotable
       # The export format a request names (nil: the table's first); nil when the table does not offer it
       def export_format(name = nil)
         name.nil? ? export_format_list.first : export_format_list.find { _1.name.to_s == name }
+      end
+
+      # The most rows an export may hold; when more rows match, the export is refused and the user is
+      # asked to narrow the search or filters (a cut file would pass for the whole result). nil: no
+      # limit. Default: Infotable.configuration.max_export_rows.
+      #   max_export_rows 50_000
+      def max_export_rows(rows)
+        unless rows.nil? || (rows.is_a?(Integer) && rows.positive?)
+          raise ArgumentError, "max_export_rows must be a positive Integer or nil (got #{rows.inspect})"
+        end
+
+        @export_settings[:max_rows] = rows
+      end
+
+      # The most rows an export in `format` may hold (nil: no limit): max_export_rows, and what a
+      # file of the format can hold
+      def export_row_limit(format)
+        [ @export_settings.fetch(:max_rows) { Infotable.configuration.max_export_rows }, format.max_rows ].compact.min
+      end
+
+      # Runs before every export is sent, e.g. for an audit log, with an Infotable::Export::Context
+      # (table, controller, format, rows, columns, filters, search, sort, scope). An exception stops
+      # the export. Not called for a refused export (`max_export_rows`).
+      #   on_export { |export| AuditLog.create!(user: export.controller.current_user, table: export.table.name, rows: export.rows) }
+      def on_export(&block)
+        @export_settings[:on_export] = block
+      end
+
+      def notify_export(context)
+        @export_settings[:on_export]&.call(context)
       end
 
       # The columns to export, as column definitions in export order. `requested` is the list of
