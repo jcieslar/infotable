@@ -66,6 +66,16 @@ module Infotable
       count_rows(relation(scope), async: async)
     end
 
+    # Rows `query` matches, counted up to `up_to` (nil: all), so "more than N?" reads at most N + 1 rows
+    def count(query, up_to: nil)
+      count_rows(up_to ? query.limit(up_to) : query)
+    end
+
+    # The sort the rows get: the request's, else the table's default_sort ([[column, direction], ...])
+    def applied_sorts
+      @sorts.presence || default_sorts
+    end
+
     private
 
     def paginate_page(query, page)
@@ -88,7 +98,7 @@ module Infotable
     # The table's sort comes first; the query's own ORDER BY (it may have picked the rows of a
     # LIMIT, see Base.rows_of) then breaks ties
     def apply_sorting(query)
-      sorts = @sorts.presence || default_sorts
+      sorts = applied_sorts
       return query if sorts.empty?
 
       orders = sorts.map { |column, direction| Arel.sql("#{get_sort_expression(column, query)} #{direction}") }

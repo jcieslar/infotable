@@ -20,7 +20,7 @@ module Infotable
     end
 
     class << self
-      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings
+      attr_accessor :table_columns, :table_query, :table_query_sql, :pagination_settings, :sort_settings, :height_settings, :infinite_scroll_settings, :row_link_settings, :row_attr_settings, :row_size_settings, :theme_setting, :filters_button_settings, :display_settings, :nil_value_settings, :empty_value_settings, :table_authorize, :checkbox_settings, :batch_action_list, :countless_setting, :url_state_setting, :resizable_columns_setting, :edit_settings, :export_settings
 
       def inherited(subclass)
         super
@@ -66,6 +66,7 @@ module Infotable
         subclass.url_state_setting = nil
         subclass.resizable_columns_setting = nil
         subclass.edit_settings = { mode: nil, authorize: nil, update: nil } # mode nil = :inline
+        subclass.export_settings = { formats: nil, on_export: nil } # formats nil = CSV only; :max_rows only once set
 
         inherit_from_parent(subclass)
       end
@@ -89,7 +90,7 @@ module Infotable
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
-           nil_value_settings empty_value_settings edit_settings].each do |attr|
+           nil_value_settings empty_value_settings edit_settings export_settings].each do |attr|
           subclass.public_send("#{attr}=", parent.public_send(attr).dup)
         end
       end
@@ -342,7 +343,7 @@ module Infotable
           searchable: options.fetch(:searchable, false),
           filterable: options.fetch(:filterable, false),
           visible: options.fetch(:visible, true),
-          exportable: options.fetch(:exportable, !%i[action actions].include?(type)), # false keeps the column out of CSV exports
+          exportable: options.fetch(:exportable, !%i[action actions].include?(type)), # false keeps the column out of exports
           pinned: options[:pinned], # :left, :right, or nil
           virtual: options.fetch(:virtual, false), # Virtual/computed columns (aggregates, subqueries)
           virtual_sql: options[:virtual_sql], # SQL expression for aggregate columns (used in HAVING clause)
@@ -922,12 +923,12 @@ module Infotable
         columns.select { |col| col[:visible] }
       end
 
-      # Columns a CSV export may contain (action columns and `exportable: false` are left out)
+      # Columns an export may contain (action columns and `exportable: false` are left out)
       def exportable_columns
         columns.select { |col| col[:exportable] }
       end
 
-      # Which columns the CSV export contains and in which order, when the user has not chosen:
+      # Which columns an export contains and in which order, when the user has not chosen:
       #   export_columns :name, :email, :created_at
       # Without it the export uses the visible, exportable columns in table order. With it, the
       # list is also the pool the user can pick from (visible_columns can only narrow and reorder it).
@@ -937,6 +938,57 @@ module Infotable
 
       def export_column_names
         @export_column_names
+      end
+
+      # The formats of the export button, in menu order (default: CSV only). :xlsx needs the caxlsx gem.
+      #   export_formats :csv, :xlsx, :json
+      def export_formats(*names)
+        @export_settings[:formats] = Infotable::Export.formats(names)
+      end
+
+      # The table's export formats (Infotable::Export::Format)
+      def export_format_list
+        @export_settings[:formats] || [ Infotable::Export::FORMATS[:csv] ]
+      end
+
+      # The export format a request names (nil: the table's first); nil when the table does not offer it
+      def export_format(name = nil)
+        name.nil? ? export_format_list.first : export_format_list.find { _1.name.to_s == name }
+      end
+
+      # The most rows an export may hold; when more rows match, the export is refused and the user is
+      # asked to narrow the search or filters (a cut file would pass for the whole result). nil: no
+      # limit. Default: Infotable.configuration.max_export_rows.
+      #   max_export_rows 50_000
+      def max_export_rows(rows)
+        unless rows.nil? || (rows.is_a?(Integer) && rows.positive?)
+          raise ArgumentError, "max_export_rows must be a positive Integer or nil (got #{rows.inspect})"
+        end
+
+        @export_settings[:max_rows] = rows
+      end
+
+      # The most rows an export in `format` may hold (nil: no limit): max_export_rows, and what a
+      # file of the format can hold
+      def export_row_limit(format)
+        [ max_export_rows_value, format.max_rows ].compact.min
+      end
+
+      # The table's max_export_rows, else config.max_export_rows (nil: no limit)
+      def max_export_rows_value
+        @export_settings.fetch(:max_rows) { Infotable.configuration.max_export_rows }
+      end
+
+      # Runs before every export is sent, e.g. for an audit log, with an Infotable::Export::Context
+      # (table, controller, format, rows, columns, filters, search, sort, scope). An exception stops
+      # the export. Not called for a refused export (`max_export_rows`).
+      #   on_export { |export| AuditLog.create!(user: export.controller.current_user, table: export.table.name, rows: export.rows) }
+      def on_export(&block)
+        @export_settings[:on_export] = block
+      end
+
+      def notify_export(context)
+        @export_settings[:on_export]&.call(context)
       end
 
       # The columns to export, as column definitions in export order. `requested` is the list of

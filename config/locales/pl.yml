@@ -5,8 +5,17 @@ pl:
         export_csv: "Eksportuj CSV"
         filters: "Filtry"
         exporting: "Eksportowanie..."
+        export: "Eksportuj"
+        export_xlsx: "Eksportuj do Excela"
+        export_json: "Eksportuj JSON"
         refresh: "Odśwież"
         columns: "Kolumny"
+      export:
+        formats:
+          csv: "CSV"
+          xlsx: "Excel (.xlsx)"
+          json: "JSON"
+        too_many_rows: "Pasuje ponad %{max} wierszy. Zawęź wyszukiwanie lub filtry, aby je wyeksportować."
       sort_hint: "Kliknij, aby sortować; Shift+klik dodaje kolumnę do sortowania"
       loading:
         initial: "Ładowanie danych..."

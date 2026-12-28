@@ -96,39 +96,29 @@ module Infotable
       render json: { ids: ids.map(&:to_s), truncated: truncated ? true : false }
     end
 
+    # Every row matching the current scope, filters, search and sort (not one page), as a file in one
+    # of the table's `export_formats` (export.xlsx; no extension: the first). Other formats are a 404.
+    # More rows than the table's `max_export_rows` are a 422 that says to narrow the search or filters.
     def export
-      require "csv"
+      format = @table_class.export_format(scalar_param(:format))
+      return head :not_found unless format
 
-      # Process the same query as show/data but without pagination
-      @query = @table_query.relation
+      query = @table_query.relation
 
       # The browser sends the user's visible columns in their on-screen order; the table decides
       # what may be exported (see Base.columns_for_export)
       requested = scalar_param(:visible_columns).to_s.split(",").map(&:strip)
-      visible_columns = @table_class.columns_for_export(requested)
+      columns = @table_class.columns_for_export(requested)
 
-      # Set CSV headers for streaming download
-      headers["Content-Type"] = "text/csv; charset=utf-8"
-      headers["Content-Disposition"] = "attachment; filename=\"#{params[:table_name].to_s.gsub(/[^\w-]/, '')}_#{Time.current.strftime('%Y%m%d_%H%M%S')}.csv\""
-      headers["Last-Modified"] = Time.current.httpdate
-      headers["Cache-Control"] = "no-cache"
-      headers["X-Accel-Buffering"] = "no" # Disable buffering for nginx
-      headers["X-Content-Type-Options"] = "nosniff"
-
-      # Stream CSV response
-      self.response_body = Enumerator.new do |y|
-        # Write header row
-        header_row = visible_columns.map { |col| col[:label] }
-        y << CSV.generate_line(header_row)
-
-        # Batches from one run of the query, in its ORDER BY (find_each would ignore the order).
-        # One CSV writer and one chunk per batch: CSV.generate_line builds a writer for every line.
-        Infotable::Batches.each(@query, of: EXPORT_BATCH_SIZE) do |batch|
-          y << CSV.generate do |csv|
-            batch.each { |record| csv << visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) } }
-          end
-        end
+      limit = @table_class.export_row_limit(format)
+      rows = @table_query.count(query, up_to: limit && limit + 1)
+      if limit && rows > limit
+        return render plain: t("infotable.table.export.too_many_rows", max: helpers.number_with_delimiter(limit)), status: :unprocessable_entity
       end
+
+      @table_class.notify_export(export_context(format, rows, columns))
+      send_export_headers(format)
+      self.response_body = Infotable::Export.body(format, table: @table_class, columns: columns, query: query, limit: limit)
     end
 
     private
@@ -143,12 +133,16 @@ module Infotable
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
-    # frame: the whole frame is rendered, with its footer totals and scope tab counts
+    # frame: the whole frame is rendered, with its footer totals and scope tab counts.
+    # Instrumented as query.infotable (payload: table, rows, total, page, per_page).
     def process_table_request(frame: false)
-      @query = @table_query.relation
-      start_frame_queries if frame
-      @pagy, @records = @table_query.paginate(@query)
-      @page_out_of_range = @pagy.page != @table_query.page # past the end: the first page instead
+      ActiveSupport::Notifications.instrument("query.infotable", table: @table_class.name) do |payload|
+        @query = @table_query.relation
+        start_frame_queries if frame
+        @pagy, @records = @table_query.paginate(@query)
+        @page_out_of_range = @pagy.page != @table_query.page # past the end: the first page instead
+        payload.merge!(rows: @records.size, total: @pagy.count, page: @pagy.page, per_page: @table_query.per_page)
+      end
     end
 
     # With an async query executor (config.active_record.async_query_executor) the footer totals and
@@ -168,17 +162,24 @@ module Infotable
       value = params[key]
       value.is_a?(String) ? value : nil
     end
-    EXPORT_BATCH_SIZE = 1000
 
-    PLAIN_NUMBER = /\A[+-]?\d+([.,]\d+)?\z/
+    def export_context(format, rows, columns)
+      filters = @table_query.filters
+      Infotable::Export::Context.new(
+        table: @table_class, controller: self, format: format.name, rows: rows, columns: columns.map { _1[:name] },
+        filters: filters.respond_to?(:to_unsafe_h) ? filters.to_unsafe_h : {}, search: @table_query.search,
+        sort: @table_query.applied_sorts, scope: @table_query.scope&.name
+      )
+    end
 
-    # Guard against spreadsheet formula injection. Plain numbers ("-5", "+48123456789") are
-    # not formulas and are left alone.
-    def csv_safe(value)
-      return value unless value.is_a?(String) && value.match?(/\A[=+\-@\t\r]/)
-      return value if value.match?(PLAIN_NUMBER)
-
-      "'#{value}"
+    # A streamed download: no buffering by nginx, no caching
+    def send_export_headers(format)
+      headers["Content-Type"] = format.mime
+      headers["Content-Disposition"] = "attachment; filename=\"#{params[:table_name].to_s.gsub(/[^\w-]/, '')}_#{Time.current.strftime('%Y%m%d_%H%M%S')}.#{format.name}\""
+      headers["Last-Modified"] = Time.current.httpdate
+      headers["Cache-Control"] = "no-cache"
+      headers["X-Accel-Buffering"] = "no"
+      headers["X-Content-Type-Options"] = "nosniff"
     end
 
     def render_table_frame
@@ -193,32 +194,6 @@ module Infotable
 
       @footer_totals = if @records.any? && @table_class.aggregate_columns.any?
         @pending_aggregates ? @pending_aggregates.value : @table_class.aggregate_values(@query)
-      end
-    end
-
-
-    # Extract raw cell value for CSV export (without formatting)
-    def raw_cell_value(record, column)
-      value = @table_class.cell_value(record, column)
-
-      # Return nil placeholder if value is nil
-      if value.nil?
-        return @table_class.nil_value_placeholder
-      end
-
-      # Return empty placeholder if value is empty string
-      if value.is_a?(String) && value.empty?
-        return @table_class.empty_value_placeholder
-      end
-
-      # Return raw value without formatting
-      case column[:type]
-      when :datetime, :date
-        value.iso8601
-      when :boolean
-        value ? "true" : "false"
-      else
-        value.is_a?(Array) ? value.join(", ") : value.to_s
       end
     end
   end

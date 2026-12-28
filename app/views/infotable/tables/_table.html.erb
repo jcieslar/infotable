@@ -36,7 +36,7 @@
   export_params[:filters] = initial_state[:filters] if initial_state[:filters].present?
   export_params[:search] = initial_state[:search] if initial_state[:search].present?
   export_params[:scope] = initial_state[:scope] if initial_state[:scope].present?
-  export_url = Infotable::Engine.routes.url_helpers.table_export_path(export_params.compact)
+  export_params.compact!
 %>
 <% editing = table_class.inline_editing? || table_class.modal_editing? %>
 <% wrapper_data = editing ? infotable_editor_attributes(table_name, table_class, theme)[:data] : {} %>
@@ -75,20 +75,9 @@
                    data-infotable-slot="search"
                    class="w-full sm:w-56 <%= theme[:search] %>">
           <% end %>
-          <%# Export CSV button %>
-          <a href="<%= export_url %>"
-             data-action="click->infotable--table#exportCsv"
-             data-infotable--table-target="exportButton"
-             data-exporting-text="<%= t('infotable.table.buttons.exporting') %>"
-             data-turbo="false"
-             download
-             data-infotable-slot="button"
-             class="inline-flex items-center <%= theme[:button] %>">
-            <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            <span data-infotable--table-target="exportButtonText"><%= t('infotable.table.buttons.export_csv') %></span>
-          </a>
+          <%# Export button or menu (`export_formats`) %>
+          <%= render "infotable/tables/export", table_class: table_class, export_params: export_params, rail: false,
+                     button_class: "inline-flex items-center #{theme[:button]}" %>
           <%# Drawer toggle button - conditionally shown %>
           <% if table_class.filters_button_visible? %>
             <button type="button"
@@ -104,6 +93,12 @@
         </div>
       </div>
     </div>
+    <% end %>
+
+    <%# Why an export did not start: more rows match than it may hold (`max_export_rows`) %>
+    <% if table_class.export_format_list.any? { table_class.export_row_limit(_1) } %>
+      <p hidden role="alert" data-infotable--table-target="exportNote"
+         class="px-4 sm:px-6 py-2.5 text-sm text-amber-800 bg-amber-50 border-b border-amber-100"></p>
     <% end %>
 
     <%# Batch actions: the bar shown while rows are selected, and the message of a `handler:` action %>
@@ -144,7 +139,7 @@
    </div>
     <%# Vertical rail with the controls (`toolbar :rail`) %>
     <% if rail %>
-      <%= render "infotable/tables/rail", table_name: table_name, table_class: table_class, export_url: export_url, initial_state: initial_state %>
+      <%= render "infotable/tables/rail", table_name: table_name, table_class: table_class, export_params: export_params, initial_state: initial_state %>
     <% end %>
   </div>
 

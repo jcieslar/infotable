@@ -22,9 +22,14 @@ module Infotable
       render :edit
     end
 
+    # Instrumented as update.infotable (payload: table, id, attributes (names), saved)
     def update
       attributes = row_params
-      if options_valid?(attributes) && save(attributes)
+      saved = ActiveSupport::Notifications.instrument("update.infotable", table: @table_class.name, id: @record.id, attributes: attributes.keys) do |payload|
+        payload[:saved] = options_valid?(attributes) && save(attributes)
+      end
+
+      if saved
         render turbo_stream: row_stream
       else
         @record.errors.add(:base, t("infotable.editing.not_saved")) if @record.errors.empty?

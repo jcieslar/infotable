@@ -136,4 +136,7 @@ class AuthorsTable < Infotable::Base
 
   # Slim rows - compact table with less padding
   row_size :slim
+
+  # On the rail the export menu opens to the left of its button
+  export_formats :csv, :json
 end

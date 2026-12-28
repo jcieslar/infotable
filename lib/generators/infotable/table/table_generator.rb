@@ -27,6 +27,8 @@ module Infotable
       class_option :partial, type: :array, default: [], desc: "Cells rendered by the app's partial as column:partial, e.g. status:orders/status"
       class_option :row_detail, type: :string, desc: "Ruby expression over `record` for the URL an expandable row loads, e.g. main_app.order_path(record)"
       class_option :live_updates, type: :boolean, default: false, desc: "Rows follow Infotable.broadcast_row_update and friends"
+      class_option :export_formats, type: :array, default: [], desc: "Formats of the export button (#{Infotable::Export::FORMATS.keys.join(', ')}); xlsx needs the caxlsx gem"
+      class_option :max_export_rows, type: :numeric, desc: "Refuse exports of more rows than this"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -172,7 +174,19 @@ module Infotable
         lines << "edit_mode :#{options[:edit_mode]}" if options[:edit_mode].present? && options[:edit_mode] != "inline"
         lines << "row_detail { |record| #{options[:row_detail]} }" if options[:row_detail].present?
         lines << "live_updates" if options[:live_updates]
+        lines << "export_formats #{export_formats.map(&:inspect).join(', ')}" if export_formats.any? && export_formats != [ :csv ]
+        lines << "max_export_rows #{ActiveSupport::NumberHelper.number_to_delimited(options[:max_export_rows].to_i, delimiter: '_')}" if options[:max_export_rows].to_i.positive?
         lines
+      end
+
+      # --export-formats=csv xlsx => [:csv, :xlsx]; unknown formats are skipped, xlsx without caxlsx is kept with a warning
+      def export_formats
+        @export_formats ||= options[:export_formats].map(&:to_sym).uniq.select do |name|
+          format = Infotable::Export::FORMATS[name]
+          say_status :skip, "--export-formats #{name}: use #{Infotable::Export::FORMATS.keys.join(', ')}", :yellow unless format
+          say_status :warning, "--export-formats #{name}: add `gem \"#{format.gem}\"` to your Gemfile", :yellow if format && !format.available?
+          format
+        end
       end
 
       def default_sort_line

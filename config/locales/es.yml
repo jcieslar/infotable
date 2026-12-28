@@ -5,8 +5,17 @@ es:
         export_csv: "Exportar CSV"
         filters: "Filtros"
         exporting: "Exportando..."
+        export: "Exportar"
+        export_xlsx: "Exportar Excel"
+        export_json: "Exportar JSON"
         refresh: "Actualizar"
         columns: "Columnas"
+      export:
+        formats:
+          csv: "CSV"
+          xlsx: "Excel (.xlsx)"
+          json: "JSON"
+        too_many_rows: "Coinciden más de %{max} filas. Acota la búsqueda o los filtros para exportarlas."
       sort_hint: "Haz clic para ordenar, Mayús+clic añade una columna al orden"
       loading:
         initial: "Cargando datos..."

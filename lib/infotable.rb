@@ -21,6 +21,7 @@ module Infotable
   autoload :BatchAction, "infotable/batch_action"
   autoload :BatchSelection, "infotable/batch_action"
   autoload :Editor, "infotable/editor"
+  autoload :Export, "infotable/export"
   autoload :SearchProcessor, "infotable/search_processor"
   autoload :Sql, "infotable/sql"
   autoload :TableQuery, "infotable/table_query"

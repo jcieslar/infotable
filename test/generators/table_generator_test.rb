@@ -111,6 +111,23 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert table.live_updates?
   end
 
+  test "--export-formats and --max-export-rows set the export button's formats and limit" do
+    run_generator %w[User --export-formats=csv xlsx pdf json --max-export-rows=50000]
+    content = generated("app/infotable/users_table.rb")
+    table = load_table(content, "GeneratedExportTable")
+
+    assert_match(/^  export_formats :csv, :xlsx, :json$/, content)
+    assert_match(/^  max_export_rows 50_000$/, content)
+    assert_equal %i[csv xlsx json], table.export_format_list.map(&:name)
+    assert_equal 50_000, table.max_export_rows_value
+  end
+
+  test "CSV alone, the default, writes no export lines" do
+    run_generator %w[User --export-formats=csv]
+
+    assert_no_match(/export_formats|max_export_rows/, generated("app/infotable/users_table.rb"))
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"

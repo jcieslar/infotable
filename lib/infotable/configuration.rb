@@ -14,6 +14,7 @@ module Infotable
                   :max_filter_options,
                   :url_state,
                   :max_select_all,
+                  :max_export_rows,
                   :theme_switcher
     attr_reader :turbo_enabled, :pagination_gem # deprecated, no effect
     attr_reader :themes # themes added with register_theme, by name (built-ins: Infotable::Themes::BUILT_IN)
@@ -36,6 +37,7 @@ module Infotable
       @url_state = true # mirror table state in the address bar
       @max_select_all = 50_000 # ids a `url:` batch action gets for "select all matching" (nil = no limit); they go in a JSON body, ~500 KB, under nginx's 1 MB default client_max_body_size
       @max_filter_options = 500 # select filters render at most this many <option>s (nil = no limit)
+      @max_export_rows = nil # an export of more rows is refused (nil = no limit); a table's own `max_export_rows` wins
       @parent_controller = "ActionController::Base" # Set to "ApplicationController" to inherit host auth/filters
     end
 

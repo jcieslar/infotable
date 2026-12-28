@@ -8,7 +8,8 @@ class RailToolbarTest < ActionDispatch::IntegrationTest
     assert_nil doc.at_css("h2.text-xl"), "header title should be gone"
     assert doc.at_css("aside button[data-action*='infotable--drawer#toggleFilters']")
     assert doc.at_css("aside button[data-action*='infotable--drawer#toggleColumns']")
-    assert doc.at_css("aside a[data-infotable--table-target=exportButton][href*='/export']")
+    assert doc.at_css("aside details summary[data-infotable--table-target=exportButton][title=Export]")
+    assert_equal %w[csv json], doc.css("aside details a[data-export-format]").map { _1["data-export-format"] }
     assert doc.at_css("aside button[data-action*='infotable--table#refresh']")
   end
 

@@ -73,6 +73,8 @@ module Infotable
           partial: { type: "array", items: { type: "string" }, description: "Cells rendered by the app's partial as column:partial, e.g. status:orders/status" },
           row_detail: { type: "string", description: "Ruby expression over `record` for the URL an expandable row loads, e.g. main_app.order_path(record)" },
           live_updates: { type: "boolean", description: "Rows follow Infotable.broadcast_row_update and friends (Action Cable)" },
+          export_formats: { type: "array", items: { type: "string", enum: Infotable::Export::FORMATS.keys.map(&:to_s) }, description: "Formats of the export button, in menu order (default: csv). xlsx needs the caxlsx gem" },
+          max_export_rows: { type: "integer", description: "Refuse exports of more rows than this (the user is asked to narrow the search or filters)" },
           write: { type: "boolean", description: "Save the file (default: only show the code)" },
           overwrite: { type: "boolean" }
         },
