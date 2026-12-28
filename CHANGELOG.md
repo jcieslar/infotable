@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.9.1
 
 ### Fixed
 - Translations in the app's `config/locales` override the gem's texts, as the README and docs/i18n.md say. The engine added its locale files to `I18n.load_path` a second time, after the app's, so the gem's text always won (since 1.0.0).
+- The gem ships `docs/*.md` and `CHANGELOG.md`, so the README's links to the guides (upgrading, batch actions, live updates, installation, i18n...) work from the installed gem and the MCP server's `infotable://readme`, not only on GitHub.
 
 ## 1.9.0
 
