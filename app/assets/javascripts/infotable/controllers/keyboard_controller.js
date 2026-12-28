@@ -27,7 +27,7 @@ export default class extends Controller {
 
   focusin(event) {
     const row = event.target.closest?.("tr.infotable-row")
-    if (row && this.element.contains(row)) this.makeCurrent(row)
+    if (row && this.owns(row)) this.makeCurrent(row)
   }
 
   keydown(event) {
@@ -46,7 +46,7 @@ export default class extends Controller {
     }
 
     const row = target.closest?.("tr.infotable-row")
-    if (!row || !this.element.contains(row)) return
+    if (!row || !this.owns(row)) return
 
     if (target === row) {
       this.rowKey(event, row)
@@ -170,5 +170,10 @@ export default class extends Controller {
 
   isField(element) {
     return element.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)
+  }
+
+  // A row of this table, not of a table inside one of its row_detail rows
+  owns(row) {
+    return row.closest('[data-controller~="infotable--table"]') === this.element
   }
 }

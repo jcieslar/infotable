@@ -25,7 +25,7 @@ export default class extends Controller {
 
   dblclick(event) {
     const cell = event.target.closest("td[data-editable]")
-    if (!cell || this.editing?.cell === cell || event.target.closest("a, button, input, select, textarea")) return
+    if (!cell || !this.owns(cell) || this.editing?.cell === cell || event.target.closest("a, button, input, select, textarea")) return
 
     window.getSelection()?.removeAllRanges()
     this.open(cell)
@@ -46,7 +46,7 @@ export default class extends Controller {
     }
 
     const cell = event.target.closest?.("td[data-editable]")
-    if (cell === event.target && (event.key === "Enter" || event.key === "F2")) {
+    if (cell === event.target && this.owns(cell) && (event.key === "Enter" || event.key === "F2")) {
       event.preventDefault()
       this.open(cell)
     }
@@ -54,7 +54,7 @@ export default class extends Controller {
 
   click(event) {
     const button = event.target.closest("[data-infotable-edit-row]")
-    if (button) this.openModal(button.closest("tr"))
+    if (button && this.owns(button)) this.openModal(button.closest("tr"))
   }
 
   // Leaving the cell saves a changed value and puts an unchanged one back. Checked on the next
@@ -244,6 +244,11 @@ export default class extends Controller {
 
   isField(element) {
     return ["INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)
+  }
+
+  // A cell of this table, not of a table inside one of its row_detail rows
+  owns(element) {
+    return element.closest('[data-controller~="infotable--table"]') === this.element
   }
 
   serialize(form) {

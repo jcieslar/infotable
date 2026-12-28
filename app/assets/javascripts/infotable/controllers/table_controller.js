@@ -5,6 +5,12 @@ import { Controller } from "@hotwired/stimulus"
 const LEFT_EDGE = 'inset -1px 0 0 0 rgba(128, 128, 128, 0.45)'
 const RIGHT_EDGE = 'inset 1px 0 0 0 rgba(128, 128, 128, 0.45)'
 
+// The table's own header cells, rows and cells, not those of a table inside a row_detail row
+const HEADERS = ":scope > thead > tr > th[data-column-name]"
+const ROWS = ":scope > tbody > tr, :scope > tfoot > tr"
+const CELLS = ":scope > td[data-column-name]"
+const BODY_CELLS = ":scope > tbody > tr > td[data-column-name], :scope > tfoot > tr > td[data-column-name]"
+
 // Main table controller that coordinates table interactions
 export default class extends Controller {
   static values = {
@@ -613,7 +619,7 @@ export default class extends Controller {
         return
       }
 
-      const headerRow = table.querySelector("thead tr")
+      const headerRow = table.querySelector(":scope > thead > tr")
       if (!headerRow) return
 
       const headers = Array.from(headerRow.querySelectorAll("th[data-column-name]"))
@@ -650,9 +656,9 @@ export default class extends Controller {
       }
 
       // Reorder cells in each row (the footer's too)
-      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
+      const rows = onlyRows || table.querySelectorAll(ROWS)
       rows.forEach(row => {
-        const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
+        const cells = Array.from(row.querySelectorAll(CELLS))
         const cellMap = new Map()
 
         cells.forEach(cell => {
@@ -734,7 +740,7 @@ export default class extends Controller {
       // Nothing to do before the first rows load and when there are none
       if (!table) return
 
-      const headers = table.querySelectorAll("thead th[data-column-name]")
+      const headers = table.querySelectorAll(HEADERS)
 
       if (headers.length === 0) {
         console.warn(`No column headers found for table: ${tableName}`)
@@ -758,7 +764,7 @@ export default class extends Controller {
       })
 
       // One pass over the cells: hide/show each by its column
-      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name], tfoot td[data-column-name]")
+      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll(CELLS))) : table.querySelectorAll(BODY_CELLS)
       cells.forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
@@ -805,7 +811,7 @@ export default class extends Controller {
       return
     }
 
-    const headers = table.querySelectorAll("thead th[data-column-name]")
+    const headers = table.querySelectorAll(HEADERS)
     const visibleColumns = []
 
     headers.forEach((header) => {
@@ -938,8 +944,8 @@ export default class extends Controller {
   setColumnWidth(table, columnName, width, onlyRows = null) {
     const escaped = CSS.escape(columnName)
     const cells = onlyRows
-      ? onlyRows.map(row => row.querySelector(`td[data-column-name="${escaped}"]`)).filter(Boolean)
-      : table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
+      ? onlyRows.map(row => row.querySelector(`:scope > td[data-column-name="${escaped}"]`)).filter(Boolean)
+      : table.querySelectorAll(`:scope > thead > tr > th[data-column-name="${escaped}"], :scope > tbody > tr > td[data-column-name="${escaped}"], :scope > tfoot > tr > td[data-column-name="${escaped}"]`)
 
     cells.forEach(cell => {
       // Remember how the server rendered the cell (action columns have width/min-width but no max-width)
@@ -973,7 +979,7 @@ export default class extends Controller {
   }
 
   addResizeHandles(table) {
-    table.querySelectorAll("thead th[data-column-name]").forEach(header => {
+    table.querySelectorAll(HEADERS).forEach(header => {
       if (header.querySelector("[data-resize-handle]")) return
 
       const handle = document.createElement("div")
@@ -1102,7 +1108,7 @@ export default class extends Controller {
 
       if (!table) return
 
-      let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+      let headers = Array.from(table.querySelectorAll(HEADERS))
       // Pinned cells need an opaque background that follows the row (hover, stripes): the theme's pinned_cell
       const pinnedCellClasses = (table.dataset.pinnedCellClass || "").split(/\s+/).filter(Boolean)
 
@@ -1113,7 +1119,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
+      const rows = onlyRows || table.querySelectorAll(ROWS)
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)
@@ -1132,10 +1138,10 @@ export default class extends Controller {
       if (headerRow && !inOrder(headers)) {
         const byName = new Map(headers.map(h => [h.dataset.columnName, h]))
         pinOrder.forEach(n => byName.has(n) && headerRow.appendChild(byName.get(n)))
-        headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+        headers = Array.from(table.querySelectorAll(HEADERS))
       }
       rows.forEach(row => {
-        const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
+        const cells = Array.from(row.querySelectorAll(CELLS))
         if (inOrder(cells)) return
         const cellByName = new Map(cells.map(c => [c.dataset.columnName, c]))
         pinOrder.forEach(n => cellByName.has(n) && row.appendChild(cellByName.get(n)))
@@ -1168,7 +1174,7 @@ export default class extends Controller {
       })
 
       rows.forEach(row => {
-        const cells = row.querySelectorAll("td[data-column-name]")
+        const cells = row.querySelectorAll(CELLS)
         cells.forEach(cell => {
           // Only pinned cells carry these styles, and one that stays pinned to its side is updated
           // in place below: restyling cells that do not change makes the browser restyle the table
@@ -1247,7 +1253,7 @@ export default class extends Controller {
 
           // Apply to cells in all rows
           rows.forEach(row => {
-            const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
+            const cell = row.querySelector(`:scope > td[data-column-name="${columnName}"]`)
             if (cell?.classList.contains('infotable-pinned-left')) {
               cell.style.setProperty('left', `${leftOffset}px`, 'important')
               cell.style.setProperty('box-shadow', columnName === lastLeftPinned ? LEFT_EDGE : 'none', 'important')
@@ -1298,7 +1304,7 @@ export default class extends Controller {
 
           // Apply to cells in all rows
           rows.forEach(row => {
-            const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
+            const cell = row.querySelector(`:scope > td[data-column-name="${columnName}"]`)
             if (cell?.classList.contains('infotable-pinned-right')) {
               cell.style.setProperty('right', `${rightOffset}px`, 'important')
               cell.style.setProperty('box-shadow', columnName === firstRightPinned ? RIGHT_EDGE : 'none', 'important')
