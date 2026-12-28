@@ -56,6 +56,7 @@ de:
       all: "Alle"
       multi_select_hint: "Strg/Cmd gedrückt halten, um mehrere auszuwählen"
       options_truncated: "Die ersten %{shown} von %{total} Optionen werden angezeigt"
+      options_truncated_first: "Die ersten %{shown} Optionen werden angezeigt"
       boolean:
         "true": "Wahr"
         "false": "Falsch"

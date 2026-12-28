@@ -56,6 +56,7 @@ fr:
       all: "Tous"
       multi_select_hint: "Maintenez Ctrl/Cmd pour en sélectionner plusieurs"
       options_truncated: "Affichage des %{shown} premières options sur %{total}"
+      options_truncated_first: "Affichage des %{shown} premières options"
       boolean:
         "true": "Vrai"
         "false": "Faux"

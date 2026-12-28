@@ -1,6 +1,7 @@
 <%# Select filter: the row's value is (or is not) one of the chosen options (single or multi-select) %>
 <%
-  # Options: array or Proc (optionally cached and always capped, see Infotable::TablesHelper#infotable_filter_options)
+  # Options: array, Proc or an association's records (optionally cached and always capped, see
+  # Infotable::TablesHelper#infotable_filter_options); total nil: capped, more not counted
   options, total_options = infotable_filter_options(local_assigns[:table_class], column)
 
   # Check if multi-select is enabled
@@ -76,6 +77,8 @@
 <% if is_multi %>
   <p class="mt-1.5 text-xs text-neutral-500"><%= t('infotable.filters.multi_select_hint') %></p>
 <% end %>
-<% if total_options > options.size %>
+<% if total_options.nil? %>
+  <p class="mt-1.5 text-xs text-amber-600" data-filter-options-truncated><%= t('infotable.filters.options_truncated_first', shown: options.size) %></p>
+<% elsif total_options > options.size %>
   <p class="mt-1.5 text-xs text-amber-600" data-filter-options-truncated><%= t('infotable.filters.options_truncated', shown: options.size, total: total_options) %></p>
 <% end %>

@@ -1,7 +1,7 @@
 class PostsTable < Infotable::Base
-  # Data source with joins to show author information
+  # Data source (the author column preloads its association itself)
   query do
-    Post.joins(:author).preload(:author, :comments)
+    Post.preload(:comments)
   end
 
   # Bulk actions: checkboxes + action bar; the app receives ids[] (see PostsController#batch)
@@ -35,17 +35,16 @@ class PostsTable < Infotable::Base
       "<strong class='text-gray-900'>#{h(truncated)}</strong>".html_safe
     }
 
+  # belongs_to :author: the cell, sort and search use the author's name, the select filter lists
+  # the authors of these posts and filters by author_id
   column :author,
     label: "Author",
     type: :string,
     width: "180px",
-    sql: "posts.author_id",      # filter by id (select options are [name, id])
-    sort_sql: "authors.name",    # sort by the joined name
+    association: true,
     sortable: true,
     searchable: true,
     filterable: true,
-    filter_type: :select,
-    filter_options: -> { Author.order(:name).pluck(:name, :id).map { |name, id| [ name, id ] } },
     visible: true,
     formatter: ->(value, record) {
       author_name = record.author.name

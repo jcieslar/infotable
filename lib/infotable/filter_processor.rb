@@ -50,10 +50,12 @@ module Infotable
     end
 
     # Get qualified column reference for SQL queries
-    # Returns either the virtual SQL expression or the qualified table.column format
+    # Returns either the virtual SQL expression, an association's foreign key or the qualified table.column format
     def qualified_column_ref(column)
       if column[:sql].present?
         column[:sql]
+      elsif column[:association]
+        association(column).foreign_key_sql
       elsif column[:virtual] && column[:virtual_sql].present?
         column[:virtual_sql]
       else
@@ -311,8 +313,14 @@ module Infotable
     DECLARED_TYPES = { integer: :integer, number: :decimal, decimal: :decimal, float: :decimal, currency: :decimal,
                        boolean: :boolean, date: :date, datetime: :datetime }.freeze
 
+    def association(column)
+      Infotable::Association.new(query.model, column)
+    end
+
     # Attribute type of the model column; for custom SQL / aggregate columns the type declared in the DSL
     def select_column_type(column)
+      return association(column).foreign_key_type if column[:association] && column[:sql].blank?
+
       unless column[:sql].present? || column[:virtual]
         db_type = query.model.columns_hash[column[:name].to_s]&.type
         return db_type if db_type

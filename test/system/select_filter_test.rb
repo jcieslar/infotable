@@ -30,4 +30,19 @@ class SelectFilterTest < ApplicationSystemTestCase
     assert_selector "[data-active-filter='country']", text: "Is not DE, PL"
     assert_equal %w[Cy Dee], names(2)
   end
+
+  test "an association column filters by the record picked by name" do
+    ben = Author.find_by!(name: "Ben")
+    Post.create!(author: ben, title: "Ben's post", status: "draft")
+    Post.create!(author: Author.find_by!(name: "Ann"), title: "Ann's post", status: "draft")
+    visit "/posts"
+    wait_for_table("posts_table")
+    find("button[data-action*='infotable--drawer#open']").click
+
+    assert_equal [ "All", "Ann", "Ben" ], all("select[name='filters[author][value]'] option").map(&:text)
+    find("select[name='filters[author][value]']").select("Ben")
+    assert_selector "[data-active-filter='author']", text: "Ben"
+    assert_selector "turbo-frame#posts_table_content tbody tr", count: 1
+    assert_text "Ben's post"
+  end
 end

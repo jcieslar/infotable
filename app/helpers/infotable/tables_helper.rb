@@ -331,7 +331,7 @@ module Infotable
       chips = table_class.filterable_columns.filter_map do |column|
         params = filters[column[:name]]
         type = filter_type_for_column(column)
-        text = infotable_filter_chip_text(type, params, labels: -> { infotable_filter_option_labels(table_class, column) })
+        text = infotable_filter_chip_text(type, params, labels: ->(values) { infotable_filter_option_labels(table_class, column, values) })
         next if text.blank?
 
         { name: column[:name].to_s, type: type, label: column[:label].to_s, text: text }
@@ -341,8 +341,9 @@ module Infotable
       chips
     end
 
-    # labels: called only for a select filter with a chosen value, as the options may come from a query
-    def infotable_filter_chip_text(type, params, labels: -> { {} })
+    # labels: called with the chosen values only for a select filter that has some, as the options may
+    # come from a query
+    def infotable_filter_chip_text(type, params, labels: ->(_values) { {} })
       case type
       when "select", "boolean"
         raw = params.is_a?(Hash) ? params[:value] : params
@@ -351,7 +352,7 @@ module Infotable
 
         return values.map { |v| infotable_boolean_chip_text(v) }.join(", ") if type == "boolean"
 
-        names = labels.call
+        names = labels.call(values)
         text = values.map { |v| names.fetch(v, v) }.join(", ")
         params.is_a?(Hash) && params[:op] == "not_in" ? "#{t('infotable.filters.select_ops.not_in')} #{text}" : text
       else
@@ -419,6 +420,8 @@ module Infotable
     # Infotable.configuration.max_filter_options) and, with `filter_options_cache: 5.minutes`,
     # cached per table and column. Do not cache options that depend on the current user.
     def infotable_filter_options(table_class, column)
+      return infotable_association_options(table_class, column) if column[:association] && column[:filter_options].nil?
+
       source = column[:filter_options]
       options = if source.is_a?(Proc)
         ttl = column[:filter_options_cache]
@@ -436,10 +439,31 @@ module Infotable
       [ limit ? options.first(limit) : options, options.size ]
     end
 
-    # { "value" => "label" } of a select filter's options
-    def infotable_filter_option_labels(table_class, column)
+    # [options, total] of an association column's filter: the associated records the table's rows
+    # point at, by label, so the list follows the table's query (an account's own records). One more
+    # than the limit is read to tell that there are more; how many is not counted (total nil).
+    def infotable_association_options(table_class, column)
+      limit = column[:filter_options_limit] || Infotable.configuration.max_filter_options
+      rows = infotable_rows(table_class)
+      options = Infotable::Association.new(rows.model, column).options(rows, limit && limit + 1)
+      limit && options.size > limit ? [ options.first(limit), nil ] : [ options, options.size ]
+    end
+
+    # { "value" => "label" } for the chosen values of a select filter: its options, or for an
+    # association column the chosen records among those the table's rows point at
+    def infotable_filter_option_labels(table_class, column, values)
+      if column[:association] && column[:filter_options].nil?
+        rows = infotable_rows(table_class)
+        return Infotable::Association.new(rows.model, column).labels(rows, values)
+      end
+
       options, = infotable_filter_options(table_class, column)
       options.select { |option| option.is_a?(Array) }.to_h { |label, value| [ value.to_s, label.to_s ] }
+    end
+
+    # The table's query for this request (its `query` block gets the controller), built once
+    def infotable_rows(table_class)
+      (@infotable_rows ||= {})[table_class] ||= table_class.base_query(controller)
     end
 
     # Per-page choices for the selector: the table's own options plus the current limit
