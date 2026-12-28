@@ -14,6 +14,7 @@ module Infotable
   autoload :Editor, "infotable/editor"
   autoload :SearchProcessor, "infotable/search_processor"
   autoload :Sql, "infotable/sql"
+  autoload :TableQuery, "infotable/table_query"
   autoload :TableResolver, "infotable/table_resolver"
   autoload :Theme, "infotable/themes"
   autoload :Themes, "infotable/themes"

@@ -1,6 +1,5 @@
 module Infotable
   class TablesController < ApplicationController
-    include Pagy::Method
     include TableLoading
 
     # A value PostgreSQL cannot represent (e.g. an id filter of 10**40) is a bad request, not a crash
@@ -78,7 +77,7 @@ module Infotable
     def footer
       return head :not_found if @table_class.aggregate_columns.empty?
 
-      @footer_totals = @table_class.aggregate_values(build_query)
+      @footer_totals = @table_class.aggregate_values(@table_query.relation)
       render turbo_stream: turbo_stream.replace("#{params[:table_name]}_tfoot", partial: "infotable/tables/table_footer")
     end
 
@@ -88,7 +87,7 @@ module Infotable
       return head :not_found unless @table_class.checkbox_enabled?
 
       cap = Infotable.configuration.max_select_all
-      ids = @table_class.checkbox_ids(build_query, cap && cap + 1)
+      ids = @table_class.checkbox_ids(@table_query.relation, cap && cap + 1)
       truncated = cap && ids.size > cap
       ids = ids.first(cap) if truncated
 
@@ -99,7 +98,7 @@ module Infotable
       require "csv"
 
       # Process the same query as show/data but without pagination
-      @query = build_query
+      @query = @table_query.relation
 
       # The browser sends the user's visible columns in their on-screen order; the table decides
       # what may be exported (see Base.columns_for_export)
@@ -132,26 +131,22 @@ module Infotable
 
     private
 
+    # The views read the request's sort, filters, search and scope from these
     def set_params
-      @page = params[:page].to_s.to_i.clamp(1, MAX_PAGE)
-      @per_page = sanitize_per_page(scalar_param(:per_page))
-      @sorts = parse_sorts
-      @sort_column = @sorts.first&.first
-      @sort_direction = @sorts.first ? @sorts.first.last : normalize_sort_direction(scalar_param(:sort_direction))
-      @filters = params[:filters].respond_to?(:to_unsafe_h) ? params[:filters] : {}
-      @search = scalar_param(:search).to_s.strip.presence
-      @scope = @table_class.scope_for(scalar_param(:scope))
+      @table_query = Infotable::TableQuery.new(@table_class, params, self)
+      @sorts = @table_query.sorts
+      @filters = @table_query.filters
+      @search = @table_query.search
+      @scope = @table_query.scope
       @infinite_scroll_enabled = @table_class.infinite_scroll_enabled?
     end
 
     # frame: the whole frame is rendered, with its footer totals and scope tab counts
     def process_table_request(frame: false)
-      @query = build_query
+      @query = @table_query.relation
       start_frame_queries if frame
-      @pagy, @records = paginate(@page)
-    rescue Pagy::RangeError # page past the end: show the first page
-      @page_out_of_range = true
-      @pagy, @records = paginate(1)
+      @pagy, @records = @table_query.paginate(@query)
+      @page_out_of_range = @pagy.page != @table_query.page # past the end: the first page instead
     end
 
     # With an async query executor (config.active_record.async_query_executor) the footer totals and
@@ -163,85 +158,8 @@ module Infotable
       return if @query.model.connection.current_transaction.joinable?
 
       @pending_aggregates = @table_class.aggregate_values(@query, async: true) if @table_class.aggregate_columns.any?
-      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, scope_count(_1, async: true) ] } if scope_counts?
+      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, @table_query.scope_count(_1, async: true) ] } if scope_counts?
     end
-
-    # The page's rows come back loaded: `@records.any?` in the view would otherwise be a query of its own
-    def paginate(page)
-      pagy, records =
-        if @table_class.countless?
-          pagy(:countless, @query, limit: @per_page, page: page, raise_range_error: true)
-        else
-          pagy(:offset, @query, count: count_rows(@query), limit: @per_page, page: page, raise_range_error: true)
-        end
-      [ pagy, records.to_a ]
-    end
-
-    # Base query + scope + filters + search + sorting, shared by show/data, ids, footer and export
-    def build_query(scope = @scope)
-      query = @table_class.base_query(self)
-      query = scope.apply(query, self) if scope
-
-      if @filters.present?
-        query = Infotable::FilterProcessor.new(query, @table_class, @filters).apply
-      end
-
-      if @search
-        query = Infotable::SearchProcessor.new(query, @table_class, @search).apply
-      end
-
-      query = apply_sorting(query)
-      @table_class.preloads.any? ? query.preload(*@table_class.preloads) : query
-    end
-
-    # The table's sort comes first; the query's own ORDER BY (it may have picked the rows of a
-    # LIMIT, see Base.rows_of) then breaks ties
-    def apply_sorting(query)
-      sorts = @sorts.presence || default_sorts
-      return query if sorts.empty?
-
-      orders = sorts.map { |column, direction| Arel.sql("#{get_sort_expression(column, query)} #{direction}") }
-      add_sort_tiebreaker(query.reorder(*orders, *query.order_values), sorts.map(&:first))
-    end
-
-    def default_sorts
-      column = @table_class.sort_settings[:column]
-      return [] unless column
-
-      [ [ column.to_s, normalize_sort_direction(@table_class.sort_settings[:direction]) ] ]
-    end
-
-    MAX_SORTS = 3
-
-    # Multi-column: sort=name:asc,age:desc (shift-click in the UI). Falls back to the
-    # single sort_column / sort_direction pair. Unknown or non-sortable columns are dropped.
-    def parse_sorts
-      pairs =
-        if (multi = scalar_param(:sort)).present?
-          multi.split(",").first(MAX_SORTS).map { |item| item.split(":", 2) }
-        elsif (single = scalar_param(:sort_column)).present?
-          [ [ single, scalar_param(:sort_direction) ] ]
-        else
-          []
-        end
-
-      pairs.filter_map do |name, direction|
-        [ name.to_s, normalize_sort_direction(direction) ] if column_sortable?(name)
-      end.uniq(&:first)
-    end
-
-    # Equal sort keys have no defined order in PostgreSQL, so rows can repeat or vanish
-    # between pages. Order by the primary key last to make pagination stable.
-    def add_sort_tiebreaker(query, sort_columns)
-      model = query.model
-      pk = model.primary_key
-      return query if pk.blank? || sort_columns.map(&:to_s).include?(pk) || query.distinct_value || query.group_values.any?
-
-      query.order(Arel.sql("#{model.table_name}.#{pk} ASC"))
-    end
-
-    MAX_PER_PAGE = 500
-    MAX_PAGE = 1_000_000
 
     # Query params are user input: arrays/hashes ("sort_column[]=x") are treated as absent
     def scalar_param(key)
@@ -249,12 +167,6 @@ module Infotable
       value.is_a?(String) ? value : nil
     end
     EXPORT_BATCH_SIZE = 1000
-
-    def sanitize_per_page(value)
-      default = @table_class.pagination_settings[:per_page]
-      requested = value.to_i
-      requested.positive? ? [ requested, MAX_PER_PAGE ].min : default
-    end
 
     PLAIN_NUMBER = /\A[+-]?\d+([.,]\d+)?\z/
 
@@ -268,7 +180,7 @@ module Infotable
     end
 
     def render_table_frame
-      @scope_counts = scope_counts if scope_counts?
+      @scope_counts = @table_query.scope_counts(@pagy.count, @pending_counts) if scope_counts?
       render "infotable/tables/show"
     end
 
@@ -284,63 +196,6 @@ module Infotable
 
     def scope_counts?
       @table_class.scopes.any? && @table_class.scope_counts?
-    end
-
-    # Rows in each scope tab under the current filters and search; the current scope's is the page total
-    def scope_counts
-      @table_class.scopes.to_h do |scope|
-        next [ scope.name, @pagy.count ] if scope == @scope
-
-        [ scope.name, @pending_counts ? @pending_counts[scope.name].value : scope_count(scope) ]
-      end
-    end
-
-    def scope_count(scope, async: false)
-      count_rows(build_query(scope), async: async)
-    end
-
-    # Without the ORDER BY, which a grouped count would keep while it may name a select alias the
-    # count does not select (`order("posts_n DESC")`). A grouped query counts its groups.
-    def count_rows(query, async: false)
-      query = query.unscope(:order)
-      (async ? query.async_count(:all) : query.count(:all)).then { _1.is_a?(Hash) ? _1.size : _1 }
-    end
-
-    # Normalize sort direction to always be a string ('asc' or 'desc')
-    def normalize_sort_direction(direction)
-      direction = direction.to_s.downcase
-      %w[asc desc].include?(direction) ? direction : "asc"
-    end
-
-    # Check if column is sortable
-    def column_sortable?(column_name)
-      @table_class.sortable_columns.any? { |col| col[:name].to_s == column_name.to_s }
-    end
-
-    # Sanitize column name to prevent SQL injection
-    def sanitize_column_name(column_name)
-      # Only allow alphanumeric characters, underscores, and dots (for associations)
-      column_name.to_s.gsub(/[^a-zA-Z0-9_.]/, "")
-    end
-
-    # Get the SQL expression for sorting a column
-    # For virtual columns, use virtual_sql if provided, otherwise use qualified column name
-    def get_sort_expression(column_name, query)
-      column = @table_class.columns.find { |col| col[:name].to_s == column_name.to_s }
-
-      if column && column[:sort_sql].present?
-        column[:sort_sql]
-      elsif column && column[:sql].present?
-        column[:sql]
-      elsif column && column[:virtual] && column[:virtual_sql].present?
-        # Virtual column with SQL expression - use it directly
-        column[:virtual_sql]
-      else
-        # Regular column - qualify with table name to avoid ambiguous column errors
-        table_name = query.model.table_name
-        sanitized_column = sanitize_column_name(column_name)
-        "#{table_name}.#{sanitized_column}"
-      end
     end
 
     # Extract raw cell value for CSV export (without formatting)
