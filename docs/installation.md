@@ -182,7 +182,6 @@ Infotable.configure do |config|
   config.drawer_position = :right  # or :left
   config.drawer_width = "400px"
   config.theme = :default
-  config.turbo_enabled = true
 end
 ```
 

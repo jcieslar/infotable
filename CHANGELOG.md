@@ -8,6 +8,13 @@
 ### Changed
 - The table's request handling (params, query, scope, filters, search, sort, pagination, scope tab counts) moved from `Infotable::TablesController` into `Infotable::TableQuery`, which the test helpers share. Behavior is unchanged.
 
+### Deprecated
+- `config.turbo_enabled` and `config.pagination_gem` have never had an effect. Setting either now prints a deprecation warning. Both go away in 2.0, so remove them from your initializer. The defaults do not warn.
+- `slim_rows` and `slim_rows_enabled?` print a deprecation warning and go away in 2.0. Use `row_size :slim` instead. For `slim_rows false`, leave `row_size` out. Warnings come from `Infotable.deprecator`, which is registered in `Rails.application.deprecators`, so `config.active_support.deprecation` (`:raise`, `:log`, ...) applies to it.
+
+### Fixed
+- The README's "Table with Custom Formatters" example built HTML with `"<code>#{value}</code>".html_safe`, so it rendered values unescaped (XSS). It now uses `tag.code(value, class: "font-mono")`, which escapes the value.
+
 ## 1.8.0
 
 ### Added
