@@ -32,6 +32,17 @@ class <%= table_class_name %> < Infotable::Base
 <% setting_lines.each do |line| -%>
   <%= line %>
 <% end -%>
+<% if batch_action_names.any? -%>
+
+  # Bulk actions: a handler gets the selected rows of the table's query (a relation), the values of
+  # the action's `fields:` and the controller; a String it returns is the message shown
+  batch_actions do
+<% batch_action_names.each do |name| -%>
+    action :<%= name %>, confirm: "<%= name.humanize %> %{count} rows?",
+<%= " " * (name.size + 13) %>handler: ->(records, fields, controller) { raise NotImplementedError, "<%= name %>: change the records" }
+<% end -%>
+  end
+<% end -%>
 <% if options[:authorize].present? %>
 
   authorize { |controller| <%= options[:authorize] %> }

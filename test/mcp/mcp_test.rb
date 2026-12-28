@@ -116,6 +116,26 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/^  edit_mode :modal$/, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover batch actions" do
+    options = payload(call(Infotable::Mcp::DescribeDsl))["batch_action_options"]
+    assert_equal %w[url handler], options["one_of"]
+    assert_includes options["optional"], "if"
+    assert_includes options["optional"], "fields"
+    assert_includes options["fields"]["types"], "select"
+
+    moderation = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "ModerationPostsTable" }
+    by_name = moderation["batch_actions"].index_by { _1["name"] }
+    assert_equal [ "handler", true ], by_name["publish"].values_at("runs", "if")
+    assert_equal [ "/posts/batch", true ], by_name["archive"].values_at("runs", "if")
+    assert_equal %w[category note], by_name["move"]["fields"]
+
+    questions = payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].map { _1["param"] }
+    assert_includes questions, "batch_actions"
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Post", only: %w[title], batch_actions: %w[archive]))["code"]
+    assert_match(/batch_actions do\n\s+action :archive, confirm: "Archive %\{count\} rows\?",\n\s+handler: ->\(records, fields, controller\)/, code)
+  end
+
   test "table_options proposes defaults from the model" do
     options = payload(call(Infotable::Mcp::TableOptions, model: "Post"))
     questions = options["questions"].index_by { _1["param"] }

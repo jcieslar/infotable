@@ -18,6 +18,7 @@ module Infotable
       class_option :infinite_scroll, type: :boolean, default: false, desc: "Infinite scroll instead of pages"
       class_option :countless, type: :boolean, default: false, desc: "Skip the total count (big tables)"
       class_option :checkbox, type: :boolean, default: false, desc: "Row selection column"
+      class_option :batch_actions, type: :array, default: [], desc: "Bulk actions on the selected rows, a handler: stub each (run by the engine)"
       class_option :authorize, type: :string, desc: "Ruby expression over `controller` that decides who sees the table"
       class_option :editable, type: :array, default: [], desc: "Columns users can edit in the table"
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
@@ -112,6 +113,12 @@ module Infotable
         return say_status(:skip, "--scopes #{column}: not an enum of #{class_name}", :yellow) && [] unless values
 
         [ "scope :all", *values.map { "scope #{_1.to_sym.inspect} do |query| query.where(#{column}: #{_1.inspect}) end" } ]
+      end
+
+      # --batch-actions=archive publish: an action each that the engine runs on the selected rows,
+      # its handler left to write
+      def batch_action_names
+        options[:batch_actions].map { _1.to_s.parameterize(separator: "_") }.reject(&:empty?).uniq
       end
 
       # belongs_to associations become commented hints: they need a join the app has to choose
