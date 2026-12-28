@@ -1,31 +1,11 @@
 # ============================================================================
-# COMMENTS TABLE - Demonstrates VIRTUAL COLUMNS with filtering
+# COMMENTS TABLE - Demonstrates a computed column with filtering and sorting
 # ============================================================================
 #
-# This table showcases how to use VIRTUAL (computed) columns for filtering
-# and sorting on aggregated data.
-#
-# VIRTUAL COLUMN EXAMPLE:
-# - Column: author_total_comments
-# - Type: Subquery (SELECT COUNT(*) ...)
-# - Features: Sortable ✅ and Filterable ✅
-# - Implementation: Mark as `virtual: true` to enable HAVING clause filtering
-#
-# HOW TO USE VIRTUAL COLUMNS:
-# 1. Add computed column to SELECT (aggregate, subquery, or calculation)
-# 2. Give it an alias (AS column_name)
-# 3. Define column with `virtual: true` option
-# 4. Add `virtual_sql` option with the SQL expression (without the AS alias part)
-# 5. Enable filtering with `filterable: true` and appropriate `filter_type`
-#
-# RESULT:
-# - Users can filter: "Show authors with > 20 total comments"
-# - Users can sort by the aggregate value
-# - SQL uses HAVING clause for filtering (not WHERE)
-# - SQL uses the virtual_sql expression for both filtering and sorting
-# - Ensures correct SQL generation with aggregated data
-#
-# See VIRTUAL_COLUMNS_EXAMPLE.md for more examples
+# author_total_comments comes from a subquery in the SELECT. A subquery has one value per row
+# (it is not an aggregate of a GROUP BY), so the column gives it as `sql:`: filters go in WHERE
+# and sorting uses the same expression. An aggregate of a grouped query takes `virtual: true`
+# and `virtual_sql:` instead (filters in HAVING). See docs/virtual_columns.md.
 # ============================================================================
 
 class CommentsTable < Infotable::Base
@@ -146,7 +126,7 @@ class CommentsTable < Infotable::Base
     type: :integer,
     width: "140px",
     sortable: true,        # ✅ Can sort by this aggregate
-    filterable: true,      # ✅ Can filter - uses HAVING clause
+    filterable: true,      # ✅ Can filter - in WHERE, through sql:
     filter_type: :number,  # Number range filter (from/to)
     virtual: true,         # Computed column (value comes from the SELECT alias)
     sql: "(SELECT COUNT(*) FROM comments AS c WHERE c.author_id = comments.author_id)", # row-level expression => WHERE (a subquery is not an aggregate, so no HAVING)

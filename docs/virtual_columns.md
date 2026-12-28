@@ -1,242 +1,119 @@
-# Virtual Columns Example
+# Virtual and computed columns
 
-## Problem
+A column does not have to be an attribute of the model. Its value can come from your query's `SELECT`: a count over a join, a subquery or a calculation. InfoTable then needs the SQL expression behind the value, because filters and sorting cannot use a `SELECT` alias. Which option holds that expression depends on whether the value is an aggregate.
 
-When you have aggregated columns (like `COUNT`, `SUM`, etc.) in your query, you need special handling for filtering and sorting because:
-- **Sorting** works normally with aggregated column names
-- **Filtering** requires `HAVING` clause instead of `WHERE` clause
+| The value is | Example | Column options | Filters go in | Sorting uses |
+|--------------|---------|----------------|---------------|--------------|
+| An aggregate of a grouped query | `COUNT(products.id)` with `GROUP BY shops.id` | `virtual: true, virtual_sql: "COUNT(products.id)"` | `HAVING` | `virtual_sql` |
+| One value per row | `(SELECT COUNT(*) FROM orders WHERE orders.user_id = users.id)`, `posts.views_count * posts.likes_count`, `authors.name` of a join | `sql: "..."` | `WHERE` | `sql` |
 
-## Solution
+A row-level expression with `virtual: true` and `virtual_sql:` fails as soon as a user filters by it. The filter goes in `HAVING`, and the query has no `GROUP BY`: PostgreSQL answers `GroupingError`, SQLite "HAVING clause on a non-aggregate query".
 
-Mark aggregated/computed columns as `virtual: true` in your column definition.
-
-## Example: Shops with Product Counts
+## Aggregate columns
 
 ```ruby
 class ShopsTable < Infotable::Base
-  # Query with aggregated columns
   query do
-    Shop.select(
-      "shops.id",
-      "shops.name",
-      "shops.last_integrated_at",
-      "shops.integration_url",
-      "shops.integration_type",
-      "shops.active",
-      "shops.hide",
-      "shops.new_sync",
-      "shops.skip_split_url",
-      "shops.login",
-      "shops.passcode",
-      "shops.last_sync_at",
-      "shops.last_sync_error",
-      "COUNT(products.id) AS products_count",          # Aggregated column
-      "COUNT(accessories.id) AS accessories_count"     # Aggregated column
-    )
-      .left_joins(:products, :accessories)
+    Shop.select("shops.*", "COUNT(products.id) AS products_count", "SUM(products.price) AS products_value")
+      .left_joins(:products)
       .group("shops.id")
   end
 
-  # Regular columns
-  column :id,
-    label: "ID",
-    type: :integer,
-    sortable: true,
-    visible: true
+  column :name, sortable: true, filterable: true
 
-  column :name,
-    label: "Shop Name",
-    type: :string,
-    sortable: true,
-    filterable: true,
-    filter_type: :text,
-    visible: true
-
-  column :integration_type,
-    label: "Integration",
-    type: :string,
-    sortable: true,
-    filterable: true,
-    filter_type: :select,
-    filter_options: -> { Shop.distinct.pluck(:integration_type).compact.sort },
-    visible: true
-
-  column :active,
-    label: "Active",
-    type: :boolean,
-    sortable: true,
-    filterable: true,
-    visible: true,
-    formatter: :boolean
-
-  # Virtual/computed columns (aggregates)
-  # Mark them with virtual: true to enable proper filtering with HAVING clause
-  # Add virtual_sql with the SQL expression for filtering
   column :products_count,
     label: "Products",
     type: :integer,
-    sortable: true,        # Sorting works normally
-    filterable: true,      # Filtering uses HAVING instead of WHERE
-    filter_type: :number,
-    virtual: true,         # ⭐ This is the key!
-    virtual_sql: "COUNT(products.id)", # ⭐ SQL expression for HAVING clause
-    visible: true
-
-  column :accessories_count,
-    label: "Accessories",
-    type: :integer,
-    sortable: true,        # Sorting works normally
-    filterable: true,      # Filtering uses HAVING instead of WHERE
-    filter_type: :number,
-    virtual: true,         # ⭐ This is the key!
-    virtual_sql: "COUNT(accessories.id)", # ⭐ SQL expression for HAVING clause
-    visible: true
-
-  column :last_sync_at,
-    label: "Last Sync",
-    type: :datetime,
     sortable: true,
     filterable: true,
-    filter_type: :date,
-    visible: true,
-    formatter: :date,
-    formatter_options: { format: :short }
+    filter_type: :number,
+    virtual: true,
+    virtual_sql: "COUNT(products.id)"
 
-  # Pagination
-  per_page 25
-  default_sort :name, :asc
+  column :products_value,
+    label: "Value",
+    type: :decimal,
+    sortable: true,
+    filterable: true,
+    filter_type: :number,
+    virtual: true,
+    virtual_sql: "SUM(products.price)",
+    formatter: :currency
 end
 ```
 
-## How It Works
+- The column's name is the `SELECT` alias (`AS products_count`). The cell reads the value from it.
+- `virtual_sql` is the expression without the alias. Filters use it in `HAVING` (`HAVING COUNT(products.id) >= 10`), sorting in `ORDER BY`. Without it, sorting by the column fails: InfoTable sorts by `shops.products_count`, which is not a column of `shops`.
+- Filters on the other columns of the table still go in `WHERE`, so a user can combine both kinds.
+- Search skips a `virtual:` column without `sql:`. A search condition goes in `WHERE`, where an aggregate cannot.
+- [Footer totals](../README.md#footer-totals) on an aggregate column add up the groups: `aggregate: :sum` on `products_count` is the number of products over every matching shop.
 
-### Regular Columns (virtual: false - default)
-- **Filtering**: Uses `WHERE` clause
-- **Sorting**: Uses column name
-- Example: `WHERE shops.name LIKE '%foo%'`
+Other aggregate functions work the same way:
 
-### Virtual Columns (virtual: true)
-- **Filtering**: Uses `HAVING` clause (required for aggregates)
-- **Sorting**: Uses `virtual_sql` expression if provided, otherwise uses column name
-- **SQL Expression**: Uses `virtual_sql` option (the SQL expression without the alias)
-- Example: `HAVING COUNT(products.id) >= 10`, `ORDER BY COUNT(products.id) DESC`
-
-**Important**: For virtual columns, you must provide the `virtual_sql` option with the SQL expression (without the `AS alias` part). This is required for both filtering and sorting to work correctly with aggregated data.
-
-## Usage
-
-```erb
-<%= infotable :shops_table,
-    title: "Shops",
-    subtitle: "All shops with product counts" %>
-```
-
-Now users can:
-- ✅ Sort by `products_count` or `accessories_count`
-- ✅ Filter by `products_count >= 10` (uses HAVING)
-- ✅ Filter by `name` contains "foo" (uses WHERE)
-- ✅ Combine virtual and regular column filters
-
-## Other Virtual Column Examples
-
-### Subquery Columns
 ```ruby
 query do
-  User.select(
-    "users.*",
-    "(SELECT COUNT(*) FROM orders WHERE orders.user_id = users.id) AS orders_count"
-  )
-end
-
-column :orders_count,
-  type: :integer,
-  sortable: true,
-  filterable: true,
-  filter_type: :number,
-  virtual: true,  # Subquery result
-  virtual_sql: "(SELECT COUNT(*) FROM orders WHERE orders.user_id = users.id)" # SQL expression for filtering
-```
-
-### Calculated Columns
-```ruby
-query do
-  Order.select(
-    "orders.*",
-    "(price * quantity) AS total",
-    "(price * quantity * tax_rate) AS total_with_tax"
-  )
-end
-
-column :total,
-  type: :decimal,
-  sortable: true,
-  filterable: true,
-  filter_type: :number,
-  virtual: true,  # Calculated in SELECT
-  virtual_sql: "(price * quantity)", # SQL expression for filtering
-  formatter: :currency
-
-column :total_with_tax,
-  type: :decimal,
-  sortable: true,
-  filterable: true,
-  filter_type: :number,
-  virtual: true,  # Calculated in SELECT
-  virtual_sql: "(price * quantity * tax_rate)", # SQL expression for filtering
-  formatter: :currency
-```
-
-### Aggregates with Functions
-```ruby
-query do
-  Product.select(
-    "products.*",
-    "AVG(reviews.rating) AS avg_rating",
-    "SUM(order_items.quantity) AS total_sold",
-    "MAX(order_items.created_at) AS last_sold_at"
-  )
+  Product.select("products.*", "AVG(reviews.rating) AS avg_rating", "MAX(order_items.created_at) AS last_sold_at")
     .left_joins(:reviews, :order_items)
     .group("products.id")
 end
 
 column :avg_rating,
-  label: "Avg Rating",
   type: :decimal,
   sortable: true,
   filterable: true,
   filter_type: :number,
   virtual: true,
-  virtual_sql: "AVG(reviews.rating)", # SQL expression for filtering
-  formatter: ->(value, record) {
-    return "-" if value.nil?
-    "⭐ #{number_with_precision(value, precision: 1)}"
-  }
+  virtual_sql: "AVG(reviews.rating)",
+  formatter: ->(value, record) { value ? "#{number_with_precision(value, precision: 1)} / 5" : "-" }
 
-column :total_sold,
-  label: "Total Sold",
-  type: :integer,
+column :last_sold_at,
+  type: :datetime,
   sortable: true,
   filterable: true,
-  filter_type: :number,
+  filter_type: :date,
   virtual: true,
-  virtual_sql: "SUM(order_items.quantity)" # SQL expression for filtering
+  virtual_sql: "MAX(order_items.created_at)"
 ```
 
-## Important Notes
+## Row-level computed columns
 
-1. **Always mark aggregated columns as `virtual: true`**
-2. **Provide `virtual_sql` option** with the SQL expression (without the `AS alias` part)
-3. **Virtual columns use HAVING for filtering** (not WHERE)
-4. **Virtual columns use virtual_sql for sorting** (if provided, otherwise uses column name)
-5. **Column names must match** the SELECT alias exactly
-6. **GROUP BY is required** for aggregates
-7. **Can mix virtual and regular columns** in filters and sorting
+A subquery, a calculation or a joined table's column has one value per row. Give it `sql:`:
 
-## Technical Details
+```ruby
+class UsersTable < Infotable::Base
+  query do
+    User.select("users.*", "(SELECT COUNT(*) FROM orders WHERE orders.user_id = users.id) AS orders_count")
+  end
 
-When `virtual: true` is set:
-- `FilterProcessor` uses `.having()` instead of `.where()` for filtering
-- `TablesController` uses `virtual_sql` expression for sorting (if provided)
-- Works with all filter types: number, text, select, boolean, date
-- Proper SQL generation for aggregated data in both HAVING and ORDER BY clauses
-- Maintains query performance with proper indexing
+  column :name, sortable: true, searchable: true
+
+  column :orders_count,
+    type: :integer,
+    sortable: true,
+    filterable: true,
+    filter_type: :number,
+    sql: "(SELECT COUNT(*) FROM orders WHERE orders.user_id = users.id)"
+end
+```
+
+```ruby
+class PostsTable < Infotable::Base
+  query { Post.select("posts.*", "(posts.views_count * posts.likes_count) AS engagement") }
+
+  column :engagement,
+    type: :integer,
+    sortable: true,
+    filterable: true,
+    filter_type: :number,
+    sql: "(posts.views_count * posts.likes_count)"
+end
+```
+
+- Name the table of every column in the expression (`posts.views_count`, not `views_count`). A join in the query, or one added later, can make a bare name ambiguous.
+- A `sql:` column can also be searched (`searchable: true`).
+- `sort_sql:` sorts by another expression than the one filters use, for example filter by an id and sort by a name.
+- A column that shows a joined table's value needs no alias: in a query that joins `authors`, `column :author_name, sql: "authors.name", value: ->(post) { post.author.name }` filters, sorts and searches by `authors.name`. For a `belongs_to`, an [association column](../README.md#association-columns) needs neither the join nor `sql:`.
+
+## Try it in the dummy app
+
+`test/dummy/app/infotable/comments_table.rb` (the `/comments` page) has a subquery column, `author_total_comments`, with `sql:`.
