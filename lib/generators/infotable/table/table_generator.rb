@@ -23,6 +23,9 @@ module Infotable
       class_option :edit_mode, type: :string, enum: Infotable::Base::EDIT_MODES.map(&:to_s), desc: "How editable columns are edited: inline (default), modal or both"
       class_option :scopes, type: :string, desc: "An enum column: a scope tab for each of its values, plus All"
       class_option :aggregate, type: :array, default: [], desc: "Footer totals as column:function (#{Infotable::Base::AGGREGATES.join(', ')}), e.g. price:sum"
+      class_option :partial, type: :array, default: [], desc: "Cells rendered by the app's partial as column:partial, e.g. status:orders/status"
+      class_option :row_detail, type: :string, desc: "Ruby expression over `record` for the URL an expandable row loads, e.g. main_app.order_path(record)"
+      class_option :live_updates, type: :boolean, default: false, desc: "Rows follow Infotable.broadcast_row_update and friends"
 
       # Attributes that must never end up in a table by accident
       SENSITIVE = /password|digest|token|secret|otp|encrypted/
@@ -86,7 +89,8 @@ module Infotable
             searchable: %i[string text].include?(column.type) && enum_values.nil?,
             primary_key: name == @model.primary_key.to_s,
             editable: options[:editable].include?(name) && name != @model.primary_key.to_s,
-            aggregate: aggregates[name]
+            aggregate: aggregates[name],
+            partial: partials[name]
           }
         end
       end
@@ -100,6 +104,14 @@ module Infotable
           else
             say_status :skip, "--aggregate #{pair}: use column:function with one of #{Infotable::Base::AGGREGATES.join(', ')}", :yellow
           end
+        end
+      end
+
+      # --partial=status:orders/status => { "status" => "orders/status" }
+      def partials
+        @partials ||= options[:partial].each_with_object({}) do |pair, cells|
+          column, partial = pair.to_s.split(":", 2)
+          partial.present? ? cells[column] = partial : say_status(:skip, "--partial #{pair}: use column:partial, e.g. status:orders/status", :yellow)
         end
       end
 
@@ -132,6 +144,8 @@ module Infotable
         lines << "checkbox_column" if options[:checkbox]
         lines << "row_click" if options[:row_click]
         lines << "edit_mode :#{options[:edit_mode]}" if options[:edit_mode].present? && options[:edit_mode] != "inline"
+        lines << "row_detail { |record| #{options[:row_detail]} }" if options[:row_detail].present?
+        lines << "live_updates" if options[:live_updates]
         lines
       end
 

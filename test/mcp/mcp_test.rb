@@ -79,6 +79,29 @@ class McpTest < ActiveSupport::TestCase
     assert_match(/column :price,.*?aggregate: :sum\n/m, code)
   end
 
+  test "describe_dsl, list_tables, table_options and generate_table cover cell partials, row_detail and live_updates" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["column_options"], "partial"
+    assert_equal %w[record value column], dsl["cell_partial"]["locals"]
+    assert_includes dsl["table_settings"], "row_detail"
+    assert_includes dsl["table_settings"], "live_updates"
+    assert_equal 3, dsl["live_updates"]["broadcasts"].size
+
+    detailed = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "DetailedUsersTable" }
+    assert_equal [ true, true ], detailed.values_at("row_detail", "live_updates")
+    assert_equal "users/status_pill", detailed["columns"].find { _1["name"] == "status" }["partial"]
+
+    params = payload(call(Infotable::Mcp::TableOptions, model: "Post"))["questions"].map { _1["param"] }
+    assert_includes params, "row_detail"
+    assert_includes params, "live_updates"
+
+    code = payload(call(Infotable::Mcp::GenerateTable, model: "Post", only: %w[title status], partial: %w[status:posts/status],
+                                                       row_detail: "main_app.post_path(record)", live_updates: true))["code"]
+    assert_match(/column :status,.*?partial: "posts\/status"\n/m, code)
+    assert_match(/^  row_detail \{ \|record\| main_app\.post_path\(record\) \}$/, code)
+    assert_match(/^  live_updates$/, code)
+  end
+
   test "describe_dsl, list_tables, table_options and generate_table cover the theme switcher" do
     assert_includes payload(call(Infotable::Mcp::DescribeDsl))["table_settings"], "theme_switcher"
     tables = payload(call(Infotable::Mcp::ListTables)).index_by { _1["class"] }

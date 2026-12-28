@@ -69,6 +69,9 @@ module Infotable
           edit_mode: { type: "string", enum: %w[inline modal both] },
           scopes: { type: "string", description: "An enum column: a scope tab per value, plus All" },
           aggregate: { type: "array", items: { type: "string" }, description: "Footer totals as column:function (sum, avg, min, max, count), e.g. price:sum" },
+          partial: { type: "array", items: { type: "string" }, description: "Cells rendered by the app's partial as column:partial, e.g. status:orders/status" },
+          row_detail: { type: "string", description: "Ruby expression over `record` for the URL an expandable row loads, e.g. main_app.order_path(record)" },
+          live_updates: { type: "boolean", description: "Rows follow Infotable.broadcast_row_update and friends (Action Cable)" },
           write: { type: "boolean", description: "Save the file (default: only show the code)" },
           overwrite: { type: "boolean" }
         },

@@ -100,6 +100,17 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_equal({ salary: :sum, age: :avg }, table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] })
   end
 
+  test "--partial, --row-detail and --live-updates set up the row features" do
+    run_generator [ "User", "--partial=status:users/status_cell", "name:", "--row-detail=main_app.details_user_path(record)", "--live-updates" ]
+    source = generated("app/infotable/users_table.rb")
+    table = load_table(source, "GeneratedRowsTable")
+
+    assert_equal({ status: "users/status_cell" }, table.columns.select { _1[:partial] }.to_h { [ _1[:name], _1[:partial] ] })
+    assert_match(/^  row_detail \{ \|record\| main_app\.details_user_path\(record\) \}$/, source)
+    assert table.row_detail?
+    assert table.live_updates?
+  end
+
   test "leaves out secrets" do
     model = Class.new(ApplicationRecord) do
       self.table_name = "users"
