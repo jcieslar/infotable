@@ -45,9 +45,13 @@ module Infotable
       end
     end
 
-    # Format cell value based on column definition
+    # Format cell value based on column definition. A `partial:` column renders the app's partial
+    # with the raw value (CSV exports and footer totals do not use it).
     def format_cell_value(record, column, table_class = nil)
-      infotable_format_value((table_class || Infotable::Base).cell_value(record, column), record, column, table_class)
+      value = (table_class || Infotable::Base).cell_value(record, column)
+      return render(partial: column[:partial], locals: { record: record, value: value, column: column }) if column[:partial]
+
+      infotable_format_value(value, record, column, table_class)
     end
 
     # A footer total, formatted like the column's cells (record: nil for a Proc formatter). A count
