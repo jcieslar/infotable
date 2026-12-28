@@ -95,39 +95,19 @@ module Infotable
       render json: { ids: ids.map(&:to_s), truncated: truncated ? true : false }
     end
 
+    # Every row matching the current scope, filters, search and sort (not one page), streamed as a file
+    # of one of the formats in Infotable::Export::FORMATS
     def export
-      require "csv"
-
-      # Process the same query as show/data but without pagination
-      @query = build_query
+      format = Infotable::Export::FORMATS[:csv]
+      query = build_query
 
       # The browser sends the user's visible columns in their on-screen order; the table decides
       # what may be exported (see Base.columns_for_export)
       requested = scalar_param(:visible_columns).to_s.split(",").map(&:strip)
-      visible_columns = @table_class.columns_for_export(requested)
+      columns = @table_class.columns_for_export(requested)
 
-      # Set CSV headers for streaming download
-      headers["Content-Type"] = "text/csv; charset=utf-8"
-      headers["Content-Disposition"] = "attachment; filename=\"#{params[:table_name].to_s.gsub(/[^\w-]/, '')}_#{Time.current.strftime('%Y%m%d_%H%M%S')}.csv\""
-      headers["Last-Modified"] = Time.current.httpdate
-      headers["Cache-Control"] = "no-cache"
-      headers["X-Accel-Buffering"] = "no" # Disable buffering for nginx
-      headers["X-Content-Type-Options"] = "nosniff"
-
-      # Stream CSV response
-      self.response_body = Enumerator.new do |y|
-        # Write header row
-        header_row = visible_columns.map { |col| col[:label] }
-        y << CSV.generate_line(header_row)
-
-        # Batches from one run of the query, in its ORDER BY (find_each would ignore the order).
-        # One CSV writer and one chunk per batch: CSV.generate_line builds a writer for every line.
-        Infotable::Batches.each(@query, of: EXPORT_BATCH_SIZE) do |batch|
-          y << CSV.generate do |csv|
-            batch.each { |record| csv << visible_columns.map { |column| csv_safe(raw_cell_value(record, column)) } }
-          end
-        end
-      end
+      send_export_headers(format)
+      self.response_body = Infotable::Export.body(format, table: @table_class, columns: columns, query: query)
     end
 
     private
@@ -248,23 +228,20 @@ module Infotable
       value = params[key]
       value.is_a?(String) ? value : nil
     end
-    EXPORT_BATCH_SIZE = 1000
-
     def sanitize_per_page(value)
       default = @table_class.pagination_settings[:per_page]
       requested = value.to_i
       requested.positive? ? [ requested, MAX_PER_PAGE ].min : default
     end
 
-    PLAIN_NUMBER = /\A[+-]?\d+([.,]\d+)?\z/
-
-    # Guard against spreadsheet formula injection. Plain numbers ("-5", "+48123456789") are
-    # not formulas and are left alone.
-    def csv_safe(value)
-      return value unless value.is_a?(String) && value.match?(/\A[=+\-@\t\r]/)
-      return value if value.match?(PLAIN_NUMBER)
-
-      "'#{value}"
+    # A streamed download: no buffering by nginx, no caching
+    def send_export_headers(format)
+      headers["Content-Type"] = format.mime
+      headers["Content-Disposition"] = "attachment; filename=\"#{params[:table_name].to_s.gsub(/[^\w-]/, '')}_#{Time.current.strftime('%Y%m%d_%H%M%S')}.#{format.name}\""
+      headers["Last-Modified"] = Time.current.httpdate
+      headers["Cache-Control"] = "no-cache"
+      headers["X-Accel-Buffering"] = "no"
+      headers["X-Content-Type-Options"] = "nosniff"
     end
 
     def render_table_frame
@@ -340,31 +317,6 @@ module Infotable
         table_name = query.model.table_name
         sanitized_column = sanitize_column_name(column_name)
         "#{table_name}.#{sanitized_column}"
-      end
-    end
-
-    # Extract raw cell value for CSV export (without formatting)
-    def raw_cell_value(record, column)
-      value = @table_class.cell_value(record, column)
-
-      # Return nil placeholder if value is nil
-      if value.nil?
-        return @table_class.nil_value_placeholder
-      end
-
-      # Return empty placeholder if value is empty string
-      if value.is_a?(String) && value.empty?
-        return @table_class.empty_value_placeholder
-      end
-
-      # Return raw value without formatting
-      case column[:type]
-      when :datetime, :date
-        value.iso8601
-      when :boolean
-        value ? "true" : "false"
-      else
-        value.is_a?(Array) ? value.join(", ") : value.to_s
       end
     end
   end
