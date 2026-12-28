@@ -1,0 +1,43 @@
+<%# The export button (`export_formats`): a link to the table's one format, or a menu with a link per
+    format. Locals: table_class, export_params, button_class, rail (icon only, the menu opens to the left) %>
+<% formats = table_class.export_format_list %>
+<% label = formats.one? ? t("infotable.table.buttons.export_#{formats.first.name}") : t("infotable.table.buttons.export") %>
+<% button_data = { infotable__table_target: "exportButton", exporting_text: t("infotable.table.buttons.exporting") } %>
+<% button_data[:infotable_slot] = "button" unless rail %>
+<% content = capture do %>
+  <% if rail %>
+    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+    </svg>
+  <% else %>
+    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+  <% end %>
+  <%= tag.span(label, class: ("sr-only" if rail), data: { infotable__table_target: "exportButtonText" }) %>
+<% end %>
+<% if formats.one? %>
+  <%= link_to infotable_table_export_path(export_params.merge(format: formats.first.name)), title: (label if rail), class: button_class,
+              data: infotable_export_link_data(table_class, formats.first).merge(button_data) do %>
+    <%= content %>
+  <% end %>
+<% else %>
+  <details class="relative" data-infotable--table-target="exportMenu" data-action="keydown.esc->infotable--table#closeExportMenu">
+    <%= tag.summary title: (label if rail), class: "list-none [&::-webkit-details-marker]:hidden cursor-pointer #{button_class}",
+                    data: button_data do %>
+      <%= content %>
+      <% unless rail %>
+        <svg class="w-4 h-4 ml-1 -mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      <% end %>
+    <% end %>
+    <div class="absolute z-40 w-44 py-1 rounded-lg border border-gray-200 bg-white shadow-lg <%= rail ? "right-full bottom-0 mr-2" : "right-0 mt-1" %>">
+      <% formats.each do |format| %>
+        <%= link_to t("infotable.table.export.formats.#{format.name}"), infotable_table_export_path(export_params.merge(format: format.name)),
+                    class: "block px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-50 hover:text-indigo-600 focus:bg-gray-50 focus:text-indigo-600 focus:outline-none",
+                    data: infotable_export_link_data(table_class, format) %>
+      <% end %>
+    </div>
+  </details>
+<% end %>

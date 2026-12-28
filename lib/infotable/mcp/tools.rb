@@ -70,6 +70,8 @@ module Infotable
           edit_mode: { type: "string", enum: %w[inline modal both] },
           scopes: { type: "string", description: "An enum column: a scope tab per value, plus All" },
           aggregate: { type: "array", items: { type: "string" }, description: "Footer totals as column:function (sum, avg, min, max, count), e.g. price:sum" },
+          export_formats: { type: "array", items: { type: "string", enum: Infotable::Export::FORMATS.keys.map(&:to_s) }, description: "Formats of the export button, in menu order (default: csv). xlsx needs the caxlsx gem" },
+          max_export_rows: { type: "integer", description: "Refuse exports of more rows than this (the user is asked to narrow the search or filters)" },
           write: { type: "boolean", description: "Save the file (default: only show the code)" },
           overwrite: { type: "boolean" }
         },

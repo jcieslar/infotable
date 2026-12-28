@@ -226,4 +226,7 @@ class ProductsTable < Infotable::Base
 
   # Use mid-size rows (between slim and default)
   row_size :mid
+
+  # The export button becomes a menu: CSV, Excel (needs the caxlsx gem) and JSON
+  export_formats :csv, :xlsx, :json
 end

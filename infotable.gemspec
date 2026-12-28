@@ -44,4 +44,5 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "puma"
   spec.add_development_dependency "propshaft"
   spec.add_development_dependency "mcp" # exe/infotable-mcp (optional in host apps)
+  spec.add_development_dependency "caxlsx", ">= 4.0" # XLSX export (optional in host apps)
 end

@@ -5,8 +5,17 @@ el:
         export_csv: "Εξαγωγή CSV"
         filters: "Φίλτρα"
         exporting: "Εξαγωγή..."
+        export: "Εξαγωγή"
+        export_xlsx: "Εξαγωγή Excel"
+        export_json: "Εξαγωγή JSON"
         refresh: "Ανανέωση"
         columns: "Στήλες"
+      export:
+        formats:
+          csv: "CSV"
+          xlsx: "Excel (.xlsx)"
+          json: "JSON"
+        too_many_rows: "Ταιριάζουν περισσότερες από %{max} γραμμές. Περιορίστε την αναζήτηση ή τα φίλτρα για να τις εξαγάγετε."
       sort_hint: "Κάντε κλικ για ταξινόμηση, Shift+κλικ για προσθήκη στήλης στην ταξινόμηση"
       loading:
         initial: "Φόρτωση δεδομένων..."
