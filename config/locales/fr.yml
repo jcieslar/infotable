@@ -165,6 +165,12 @@ fr:
       failed: "Cette ligne ne peut pas être modifiée pour le moment."
       not_saved: "Les modifications n'ont pas pu être enregistrées."
 
+    row_detail:
+      column: "Détails"
+      toggle: "Détails de la ligne"
+      loading: "Chargement des détails..."
+      failed: "Impossible de charger les détails."
+
     aggregates:
       sum: "Total"
       avg: "Moy."

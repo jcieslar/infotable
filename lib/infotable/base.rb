@@ -3,7 +3,8 @@ module Infotable
     # Options column accepts; anything else is logged as a probable typo
     COLUMN_OPTIONS = %i[label type sortable searchable filterable visible exportable pinned virtual virtual_sql
                         sql sort_sql value includes formatter formatter_options actions filter_type filter_options
-                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate association].freeze
+                        filter_options_cache filter_options_limit filter_multi_select width editable aggregate association
+                        partial].freeze
 
     EDIT_MODES = %i[inline modal both].freeze
 
@@ -85,7 +86,7 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
-        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
+        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting @row_detail_setting @live_updates_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
@@ -322,6 +323,9 @@ module Infotable
         if unknown.any? && defined?(Rails) && Rails.logger
           Rails.logger.warn("[Infotable] #{self.name || 'table'}: column :#{name} ignores unknown option(s) #{unknown.map(&:inspect).join(', ')}")
         end
+        if options[:partial] && options[:formatter]
+          raise ArgumentError, "column :#{name}: partial: and formatter: cannot be combined (the partial renders the cell)"
+        end
         type = options[:type] || :string
 
         # Determine width - use custom if provided and not blank, otherwise use default
@@ -349,6 +353,7 @@ module Infotable
           includes: options[:includes], # association(s) to preload for this column (avoids N+1), e.g. :author
           formatter: options[:formatter],
           formatter_options: options[:formatter_options],
+          partial: options[:partial]&.to_s, # the host app's partial renders the cell (locals: record, value, column)
           actions: options[:actions], # For action columns (deprecated - use formatter_options)
           filter_type: options[:filter_type],
           filter_options: options[:filter_options],
@@ -541,6 +546,52 @@ module Infotable
       # Rows react to clicks (row_link and/or row_click)
       def row_clickable?
         row_link_enabled? || row_click?
+      end
+
+      # Expandable rows: a toggle at the start of each row opens a full-width row below it, which
+      # loads the URL into a lazy turbo-frame. The block gets the record and runs in the view, so
+      # helpers work (`main_app.` for the app's routes); nil leaves that row without a toggle.
+      # @example
+      #   row_detail { |order| main_app.order_details_path(order) }
+      #   row_detail ->(order) { "/orders/#{order.id}/details" }
+      def row_detail(url = nil, &block)
+        url ||= block
+        raise ArgumentError, "row_detail takes a block (or a Proc) that returns a record's detail URL" unless url.respond_to?(:call)
+
+        @row_detail_setting = url
+      end
+
+      def row_detail?
+        @row_detail_setting ? true : false
+      end
+
+      # The detail URL of a record; the block runs in `view` when one is given
+      def row_detail_url(record, view = nil)
+        view ? view.instance_exec(record, &@row_detail_setting) : @row_detail_setting.call(record)
+      end
+
+      # Rows follow changes the app broadcasts (Infotable.broadcast_row_update, broadcast_row_remove,
+      # broadcast_refresh) on every page that shows the table. The page subscribes to a signed stream
+      # of this table; the block (it gets the controller) splits it, e.g. one per account, and nil
+      # keeps that page off the stream. See Infotable::LiveUpdates.
+      # @example
+      #   live_updates
+      #   live_updates { |controller| controller.current_account }
+      def live_updates(enabled = true, &block)
+        @live_updates_setting = enabled ? (block || true) : nil
+      end
+
+      def live_updates?
+        @live_updates_setting ? true : false
+      end
+
+      # What a page subscribes to: nil without live updates, when `authorize` refuses or the block returns nil
+      def live_stream(controller)
+        return unless live_updates? && authorized?(controller)
+        return Infotable::LiveUpdates.streamables(self) unless @live_updates_setting.respond_to?(:call)
+
+        to = @live_updates_setting.call(controller)
+        Infotable::LiveUpdates.streamables(self, to) if to
       end
 
       # Set row size (padding and text size); replaces those slots of the table's theme

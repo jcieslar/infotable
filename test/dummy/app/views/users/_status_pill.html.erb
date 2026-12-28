@@ -1,0 +1,5 @@
+<%# The status cell of DetailedUsersTable (column partial:). Locals: record, value, column %>
+<% colors = { "active" => "bg-green-100 text-green-800", "inactive" => "bg-gray-100 text-gray-700", "pending" => "bg-yellow-100 text-yellow-800" } %>
+<span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium <%= colors.fetch(value.to_s, "bg-gray-100 text-gray-700") %>" title="<%= record.name %>">
+  <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span><%= value.to_s.humanize.presence || "-" %>
+</span>

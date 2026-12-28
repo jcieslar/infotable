@@ -100,6 +100,17 @@ class TableGeneratorTest < Rails::Generators::TestCase
     assert_equal({ salary: :sum, age: :avg }, table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] })
   end
 
+  test "--partial, --row-detail and --live-updates set up the row features" do
+    run_generator [ "User", "--partial=status:users/status_cell", "name:", "--row-detail=main_app.details_user_path(record)", "--live-updates" ]
+    source = generated("app/infotable/users_table.rb")
+    table = load_table(source, "GeneratedRowsTable")
+
+    assert_equal({ status: "users/status_cell" }, table.columns.select { _1[:partial] }.to_h { [ _1[:name], _1[:partial] ] })
+    assert_match(/^  row_detail \{ \|record\| main_app\.details_user_path\(record\) \}$/, source)
+    assert table.row_detail?
+    assert table.live_updates?
+  end
+
   test "--export-formats and --max-export-rows set the export button's formats and limit" do
     run_generator %w[User --export-formats=csv xlsx pdf json --max-export-rows=50000]
     content = generated("app/infotable/users_table.rb")
@@ -209,6 +220,11 @@ class TableGeneratorTest < Rails::Generators::TestCase
     table = load_table(content, "GeneratedCommentsTable")
     result = Infotable::TableQuery.new(table, ActionController::Parameters.new(search: "hello", sort: "author:desc"), nil)
     assert_equal [ "hello" ], result.relation.map { table.cell_value(_1, table.columns.find { |col| col[:name] == :post }) }
+  end
+
+  test "--partial works on an association column, named after the association" do
+    run_generator %w[Comment --only=body author --partial=author:authors/badge]
+    assert_match(/column :author,\n\s+association: true,.*?filterable: true,\n\s+partial: "authors\/badge"\n/m, generated("app/infotable/comments_table.rb"))
   end
 
   test "--only and --skip name the association or its foreign key" do

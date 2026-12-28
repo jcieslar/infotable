@@ -1,9 +1,10 @@
 import { Controller } from "@hotwired/stimulus"
 
 // Keyboard navigation over the rows, on the table's wrapper. One row is in the tab order at a time
-// (roving tabindex). On a row: Up/Down/Home/End/PageUp/PageDown move, Enter follows the row's link
-// or fires its row-click (Ctrl/Cmd+Enter: new tab), Space ticks its checkbox, Right enters its first
-// editable cell, Escape leaves the table. On an editable cell (Enter/F2 belong to the editor):
+// (roving tabindex). On a row: Up/Down/Home/End/PageUp/PageDown move (past open detail rows), Enter
+// follows the row's link or fires its row-click (Ctrl/Cmd+Enter: new tab), Space ticks its checkbox,
+// Right opens its row_detail (once open: enters its first editable cell), Left closes it, Escape
+// leaves the table. On an editable cell (Enter/F2 belong to the editor):
 // Up/Down go to the same column in the next row, Left/Right to the neighbouring editable cell,
 // Escape back to the row. Anywhere in the table but a field, "/" focuses the search box.
 export default class extends Controller {
@@ -27,7 +28,7 @@ export default class extends Controller {
 
   focusin(event) {
     const row = event.target.closest?.("tr.infotable-row")
-    if (row && this.element.contains(row)) this.makeCurrent(row)
+    if (row && this.owns(row)) this.makeCurrent(row)
   }
 
   keydown(event) {
@@ -46,7 +47,7 @@ export default class extends Controller {
     }
 
     const row = target.closest?.("tr.infotable-row")
-    if (!row || !this.element.contains(row)) return
+    if (!row || !this.owns(row)) return
 
     if (target === row) {
       this.rowKey(event, row)
@@ -64,15 +65,29 @@ export default class extends Controller {
     }
     if (event.ctrlKey || event.metaKey) return
 
+    const toggle = row.querySelector(":scope > td > button[data-detail-url]")
+    const expanded = toggle?.getAttribute("aria-expanded") === "true"
     let next
     switch (event.key) {
-      case "ArrowDown": next = row.nextElementSibling; break
-      case "ArrowUp": next = row.previousElementSibling; break
-      case "Home": next = row.parentElement.firstElementChild; break
-      case "End": next = row.parentElement.lastElementChild; break
+      case "ArrowDown": next = this.siblingRow(row, true); break
+      case "ArrowUp": next = this.siblingRow(row, false); break
+      case "Home": next = this.rows(row)[0]; break
+      case "End": next = this.rows(row).at(-1); break
       case "PageDown": next = this.step(row, this.pageSize(row)); break
       case "PageUp": next = this.step(row, -this.pageSize(row)); break
-      case "ArrowRight": next = this.editableCells(row)[0]; break
+      case "ArrowRight":
+        if (toggle && !expanded) {
+          event.preventDefault()
+          toggle.click()
+          return
+        }
+        next = this.editableCells(row)[0]
+        break
+      case "ArrowLeft":
+        if (!expanded) return
+        event.preventDefault()
+        toggle.click()
+        return
       case " ": {
         const checkbox = row.querySelector('input[type="checkbox"][data-infotable--table-target="rowCheckbox"]')
         if (!checkbox) return
@@ -96,7 +111,7 @@ export default class extends Controller {
 
     let next
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const other = event.key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling
+      const other = this.siblingRow(row, event.key === "ArrowDown")
       if (!other) return
       next = other.querySelector(`td[data-editable][data-column-name="${CSS.escape(cell.dataset.columnName)}"]`) || other
     } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -130,8 +145,24 @@ export default class extends Controller {
   }
 
   step(row, offset) {
-    const rows = Array.from(row.parentElement.children)
+    const rows = this.rows(row)
     return rows[Math.min(rows.length - 1, Math.max(0, rows.indexOf(row) + offset))]
+  }
+
+  // The table's rows, without the detail rows between them
+  rows(row) {
+    return Array.from(row.parentElement.children).filter(other => other.classList.contains("infotable-row"))
+  }
+
+  siblingRow(row, forward) {
+    let next = forward ? row.nextElementSibling : row.previousElementSibling
+    while (next && !next.classList.contains("infotable-row")) next = forward ? next.nextElementSibling : next.previousElementSibling
+    return next
+  }
+
+  // A row of this table, not of a table inside one of its detail rows
+  owns(row) {
+    return row.closest('[data-controller~="infotable--table"]') === this.element
   }
 
   // Rows that fit in the scrolling area, less one so a page keeps one row of context

@@ -1,0 +1,14 @@
+<div class="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 py-8">
+  <div class="container mx-auto px-4">
+    <div class="mb-8">
+      <h1 class="text-3xl font-bold text-gray-900">Rows</h1>
+      <p class="text-gray-600 mt-1">
+        A cell from a partial, expandable rows and live updates. Open this page in two windows and run
+        <code class="text-sm">Infotable.broadcast_row_update(DetailedUsersTable, User.first)</code> after a change in the console.
+      </p>
+      <%= render "shared/demo_nav" %>
+    </div>
+
+    <%= infotable :detailed_users_table, title: "Users", subtitle: "partial:, row_detail and live_updates" %>
+  </div>
+</div>

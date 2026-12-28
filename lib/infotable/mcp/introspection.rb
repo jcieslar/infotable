@@ -31,7 +31,7 @@ module Infotable
         {
           class: table.name,
           model: (table.base_query.model.name rescue nil),
-          columns: table.columns.map { |col| col.slice(:name, :type, :sortable, :searchable, :filterable, :filter_type, :association, :visible, :pinned).compact },
+          columns: table.columns.map { |col| col.slice(:name, :type, :sortable, :searchable, :filterable, :filter_type, :association, :visible, :pinned, :partial).compact },
           per_page: table.pagination_settings[:per_page],
           default_sort: table.sort_settings.presence,
           toolbar: table.toolbar_mode,
@@ -39,6 +39,8 @@ module Infotable
           theme_switcher: table.theme_switcher_themes,
           batch_actions: table.batch_action_list.map { |action| { name: action.name, runs: action.handled? ? :handler : action.url, if: action.conditional?, fields: action.fields.map(&:name) } },
           row_click: table.row_click?,
+          row_detail: table.row_detail?,
+          live_updates: table.live_updates?,
           editable: table.editable_columns.map { _1[:name] },
           aggregates: table.aggregate_columns.to_h { [ _1[:name], _1[:aggregate] ] },
           scopes: table.scopes.map(&:name),
@@ -66,11 +68,14 @@ module Infotable
           table_settings: %i[query query_sql per_page per_page_options default_sort infinite_scroll countless url_state resizable_columns
                              toolbar row_click row_link row_class row_data row_size theme checkbox_column batch_actions batch_action authorize export_columns
                              table_title table_subtitle table_height nil_value empty_value edit_mode authorize_edit on_update
-                             scope scope_counts theme_switcher export_formats max_export_rows on_export],
+                             scope scope_counts theme_switcher row_detail live_updates export_formats max_export_rows on_export],
           themes: Infotable::Themes.names,
           theme_slots: Infotable::Themes::SLOTS,
           editable_options: { keys: Infotable::Editor::KEYS, as: Infotable::Editor::AS, edit_modes: Infotable::Base::EDIT_MODES },
           aggregates: Infotable::Base::AGGREGATES,
+          cell_partial: { option: "partial: \"orders/status\"", locals: %i[record value column], not_with: :formatter },
+          live_updates: { broadcasts: %w[Infotable.broadcast_row_update(TableClass,record,to:) Infotable.broadcast_row_remove(TableClass,record,to:) Infotable.broadcast_refresh(TableClass,to:)],
+                          note: "call from after_commit; to: is what the live_updates block returns. A broadcast names the row, each page re-reads it through authorize and the query" },
           export_formats: Infotable::Export::FORMATS.transform_values { { available: _1.available?, needs_gem: _1.gem }.compact },
           batch_action_options: {
             one_of: %i[url handler], optional: Infotable::BatchAction::OPTIONS - %i[url handler],
@@ -124,6 +129,8 @@ module Infotable
             { param: "editable", ask: "Which columns can users edit in the table?", choices: columns - [ model.primary_key ], default: "none" },
             { param: "edit_mode", ask: "Edit in the cell (inline), in a form per row (modal), or both?", choices: Infotable::Base::EDIT_MODES.map(&:to_s), default: "inline" },
             ({ param: "scopes", ask: "Tabs above the rows, one per value of an enum?", choices: enums, default: "none" } if enums.any?),
+            { param: "row_detail", ask: "Expandable rows? A Ruby expression over `record` for the URL a row's detail loads", default: "none, e.g. main_app.#{model.model_name.singular_route_key}_path(record)" },
+            { param: "live_updates", ask: "Should open pages follow changes the app broadcasts (Action Cable)?", default: false },
             { param: "aggregate", ask: "Footer totals over all rows? column:function (#{Infotable::Base::AGGREGATES.join(', ')})", choices: numeric, default: "none" },
             { param: "countless", ask: "Skip the total count (tables over ~1M rows)?", default: false },
             { param: "export_formats", ask: "Export formats (more than one makes the export button a menu)?", choices: formats.map { _1.name.to_s }, default: "csv" },

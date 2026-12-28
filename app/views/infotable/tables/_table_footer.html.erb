@@ -4,6 +4,7 @@
 <% cell_class = "relative #{theme[:cell_padding]} whitespace-nowrap #{theme[:text_size]} #{theme[:footer]}" %>
 <tfoot id="<%= params[:table_name] %>_tfoot" class="sticky bottom-0 z-20">
   <tr>
+    <% if @table_class.row_detail? %><td class="<%= cell_class %> w-10"></td><% end %>
     <% if @table_class.checkbox_enabled? %><td class="<%= cell_class %> w-10"></td><% end %>
     <% if @table_class.modal_editing? %><td class="<%= cell_class %> w-10"></td><% end %>
     <% @table_class.columns.each do |column| %>

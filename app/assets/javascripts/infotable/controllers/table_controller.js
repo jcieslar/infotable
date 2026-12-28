@@ -5,16 +5,23 @@ import { Controller } from "@hotwired/stimulus"
 const LEFT_EDGE = 'inset -1px 0 0 0 rgba(128, 128, 128, 0.45)'
 const RIGHT_EDGE = 'inset 1px 0 0 0 rgba(128, 128, 128, 0.45)'
 
+// The table's own header cells, rows and cells, not those of a table inside a row_detail row
+const HEADERS = ":scope > thead > tr > th[data-column-name]"
+const ROWS = ":scope > tbody > tr, :scope > tfoot > tr"
+const CELLS = ":scope > td[data-column-name]"
+const BODY_CELLS = ":scope > tbody > tr > td[data-column-name], :scope > tfoot > tr > td[data-column-name]"
+
 // Main table controller that coordinates table interactions
 export default class extends Controller {
   static values = {
     name: String,
     urlState: Boolean,
     resizable: { type: Boolean, default: true },
-    idsUrl: String
+    idsUrl: String,
+    rowUrl: String
   }
 
-  static targets = ["filterCount", "exportButton", "exportButtonText", "exportMenu", "exportNote", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchFlash", "batchFailure"]
+  static targets = ["filterCount", "exportButton", "exportButtonText", "exportMenu", "exportNote", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchFlash", "batchFailure", "live"]
 
   // Target callbacks (rowCheckboxTargetConnected) can fire before connect(), so state lives here
   initialize() {
@@ -91,6 +98,7 @@ export default class extends Controller {
     window.removeEventListener("resize", this.boundFitHeight)
     cancelAnimationFrame(this.fitFrame)
     clearTimeout(this.searchTimeout)
+    clearTimeout(this.liveRefreshTimer)
   }
 
   // Cap the rows area (`[data-fill-height]`) so that it, plus whatever follows it in the frame
@@ -139,6 +147,169 @@ export default class extends Controller {
     const rows = records.flatMap(record => Array.from(record.addedNodes))
       .flatMap(node => node.nodeName === "TR" ? [node] : node.nodeName === "TFOOT" ? Array.from(node.rows) : [])
     if (rows.length > 0) this.applyColumnLayout(rows)
+    if (records.length > 0) this.syncDetailRows()
+  }
+
+  // ---- Expandable rows (row_detail) -------------------------------------------
+  // A row's toggle opens a detail row right below it: one cell across the visible columns with a
+  // lazy turbo-frame of the row's detail URL. Closing hides it (its content stays for the next open).
+
+  toggleDetail(event) {
+    const button = event.currentTarget
+    const row = button.closest("tr")
+    const open = button.getAttribute("aria-expanded") !== "true"
+    const detail = this.detailRowOf(row) || (open ? this.buildDetailRow(row, button) : null)
+    if (!detail) return
+
+    detail.hidden = !open
+    button.setAttribute("aria-expanded", String(open))
+    button.setAttribute("aria-controls", detail.id)
+  }
+
+  detailRowOf(row) {
+    const next = row.nextElementSibling
+    return next?.hasAttribute("data-infotable-detail") ? next : null
+  }
+
+  buildDetailRow(row, button) {
+    const table = row.closest("table")
+    const template = table?.parentElement.querySelector(":scope > template[data-infotable-detail-template]")
+    if (!template) return null
+
+    const detail = document.importNode(template.content.firstElementChild, true)
+    detail.id = `${this.nameValue}_${row.id || `row${(this.detailCount = (this.detailCount || 0) + 1)}`}_detail`
+    detail.dataset.detailFor = row.id
+    detail.cells[0].colSpan = this.visibleCellCount(row)
+
+    const frame = detail.querySelector("turbo-frame")
+    frame.id = `${detail.id}_frame`
+    // The frame sits inside the table's own frame: its load is not a table load
+    frame.addEventListener("turbo:frame-load", event => event.stopPropagation())
+    frame.addEventListener("turbo:frame-missing", event => this.detailFrameMissing(event))
+    frame.setAttribute("src", button.dataset.detailUrl)
+    row.after(detail)
+    return detail
+  }
+
+  // The detail URL answers with its own HTML, not a <turbo-frame> of this id: show its body (an
+  // error status shows the failed text instead)
+  async detailFrameMissing(event) {
+    const frame = event.currentTarget
+    if (event.target !== frame) return // a frame inside the detail
+
+    event.preventDefault()
+    const { response } = event.detail
+    if (!response.ok) {
+      const message = document.createElement("p")
+      message.setAttribute("role", "alert")
+      message.textContent = frame.dataset.failedText
+      frame.replaceChildren(message)
+      return
+    }
+    const body = new DOMParser().parseFromString(await response.text(), "text/html").body
+    frame.replaceChildren(...body.childNodes)
+  }
+
+  visibleCellCount(row) {
+    return Array.from(row.cells).filter(cell => cell.style.display !== "none").length
+  }
+
+  // Detail rows follow their row: a row replaced by a save or a live update keeps its open detail
+  // (and its toggle says so), a removed row takes its detail with it, and the detail spans the
+  // visible columns
+  syncDetailRows() {
+    const details = this.columnTable()?.querySelectorAll(":scope > tbody > tr[data-infotable-detail]") || []
+    details.forEach(detail => {
+      const row = detail.dataset.detailFor ? this.ownRow(detail.dataset.detailFor) : detail.previousElementSibling
+      if (!row) return detail.remove()
+
+      if (row.nextElementSibling !== detail) row.after(detail)
+      detail.cells[0].colSpan = this.visibleCellCount(row)
+      const toggle = row.querySelector(":scope > td > button[data-detail-url]")
+      toggle?.setAttribute("aria-expanded", String(!detail.hidden))
+      toggle?.setAttribute("aria-controls", detail.id)
+    })
+  }
+
+  // The table's own row with this dom id (another table on the page may show the same record)
+  ownRow(id) {
+    return this.columnTable()?.tBodies[0]?.querySelector(`:scope > tr.infotable-row[id="${CSS.escape(id)}"]`) || null
+  }
+
+  // ---- Live updates (live_updates) ---------------------------------------------
+  // A broadcast appends a signal to the table's wrapper (Infotable::LiveUpdates): which row changed,
+  // never its data. The row is read again through the engine, with this user's authorize, query
+  // and theme.
+
+  liveTargetConnected(signal) {
+    const { liveAction, liveRow, liveId } = signal.dataset
+    signal.remove()
+
+    if (liveAction === "update") this.refreshRow(liveRow, liveId)
+    else if (liveAction === "remove") this.removeRow(liveRow)
+    else if (liveAction === "refresh") this.refreshRows()
+  }
+
+  // A row on this page re-rendered (rows#show); one the table's query no longer has (404) goes away.
+  // A row with an open editor is left alone: its save re-renders it.
+  async refreshRow(domId, id) {
+    if (!this.ownRow(domId) || !this.rowUrlValue) return
+
+    const url = new URL(this.rowUrlValue.replace("__ID__", encodeURIComponent(id)), window.location.href)
+    const frame = document.getElementById(`${this.nameValue}_content`)
+    const theme = frame?.src && new URL(frame.src, window.location.href).searchParams.get("theme")
+    if (theme) url.searchParams.set("theme", theme)
+
+    let response
+    try {
+      response = await fetch(url, { headers: { Accept: "text/html" }, credentials: "same-origin" })
+    } catch (error) {
+      return console.warn("Could not reload a live row", error)
+    }
+    if (response.status === 404) return this.removeRow(domId)
+
+    const template = document.createElement("template")
+    template.innerHTML = response.ok ? await response.text() : ""
+    const fresh = template.content.querySelector("tr")
+    const row = this.ownRow(domId)
+    if (!fresh || !row || row.querySelector("[data-editing]")) return
+
+    const focused = row.contains(document.activeElement)
+    row.replaceWith(fresh)
+    this.layOutAddedRows() // the user's column layout, and the row's open detail, before anyone sees it
+    fresh.dispatchEvent(new CustomEvent("infotable:row-updated", { bubbles: true, detail: { id: fresh.id, recordId: id, table: this.nameValue } }))
+    if (focused) fresh.focus({ preventScroll: true })
+  }
+
+  removeRow(domId) {
+    const row = this.ownRow(domId)
+    if (!row) return
+
+    const neighbour = this.siblingRow(row, true) || this.siblingRow(row, false)
+    const focused = row.contains(document.activeElement)
+    const keyboard = this.application.getControllerForElementAndIdentifier(this.element, "infotable--keyboard")
+    const current = keyboard?.current === row
+
+    row.remove()
+    this.layOutAddedRows()
+    if (neighbour?.isConnected && (focused || current)) focused ? keyboard?.focus(neighbour) : keyboard?.makeCurrent(neighbour)
+  }
+
+  // The next (or previous) row of the table, past detail rows
+  siblingRow(row, forward) {
+    let next = forward ? row.nextElementSibling : row.previousElementSibling
+    while (next && !next.classList.contains("infotable-row")) next = forward ? next.nextElementSibling : next.previousElementSibling
+    return next
+  }
+
+  // broadcast_refresh: the rows load again with the user's search, filters, sort and page. Signals
+  // close together reload once; an open editor holds the reload until it closes.
+  refreshRows() {
+    clearTimeout(this.liveRefreshTimer)
+    this.liveRefreshTimer = setTimeout(() => {
+      if (this.element.querySelector("[data-editing], dialog[open]")) return this.refreshRows()
+      this.refresh()
+    }, 300)
   }
 
   applyColumnLayout(rows) {
@@ -755,6 +926,7 @@ export default class extends Controller {
     this.applyColumnOrder(order)
     this.applyColumnVisibility()
     this.applyColumnPinning()
+    this.syncDetailRows()
   }
 
   // Apply column order: the given one, else the one in localStorage. With `onlyRows`, the header
@@ -777,7 +949,7 @@ export default class extends Controller {
         return
       }
 
-      const headerRow = table.querySelector("thead tr")
+      const headerRow = table.querySelector(":scope > thead > tr")
       if (!headerRow) return
 
       const headers = Array.from(headerRow.querySelectorAll("th[data-column-name]"))
@@ -814,9 +986,9 @@ export default class extends Controller {
       }
 
       // Reorder cells in each row (the footer's too)
-      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
+      const rows = onlyRows || table.querySelectorAll(ROWS)
       rows.forEach(row => {
-        const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
+        const cells = Array.from(row.querySelectorAll(CELLS))
         const cellMap = new Map()
 
         cells.forEach(cell => {
@@ -898,7 +1070,7 @@ export default class extends Controller {
       // Nothing to do before the first rows load and when there are none
       if (!table) return
 
-      const headers = table.querySelectorAll("thead th[data-column-name]")
+      const headers = table.querySelectorAll(HEADERS)
 
       if (headers.length === 0) {
         console.warn(`No column headers found for table: ${tableName}`)
@@ -922,7 +1094,7 @@ export default class extends Controller {
       })
 
       // One pass over the cells: hide/show each by its column
-      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll("td[data-column-name]"))) : table.querySelectorAll("tbody td[data-column-name], tfoot td[data-column-name]")
+      const cells = onlyRows ? onlyRows.flatMap(row => Array.from(row.querySelectorAll(CELLS))) : table.querySelectorAll(BODY_CELLS)
       cells.forEach(cell => {
         if (shown.has(cell.dataset.columnName)) cell.style.display = shown.get(cell.dataset.columnName) ? "" : "none"
       })
@@ -969,7 +1141,7 @@ export default class extends Controller {
       return
     }
 
-    const headers = table.querySelectorAll("thead th[data-column-name]")
+    const headers = table.querySelectorAll(HEADERS)
     const visibleColumns = []
 
     headers.forEach((header) => {
@@ -1128,8 +1300,8 @@ export default class extends Controller {
   setColumnWidth(table, columnName, width, onlyRows = null) {
     const escaped = CSS.escape(columnName)
     const cells = onlyRows
-      ? onlyRows.map(row => row.querySelector(`td[data-column-name="${escaped}"]`)).filter(Boolean)
-      : table.querySelectorAll(`th[data-column-name="${escaped}"], td[data-column-name="${escaped}"]`)
+      ? onlyRows.map(row => row.querySelector(`:scope > td[data-column-name="${escaped}"]`)).filter(Boolean)
+      : table.querySelectorAll(`:scope > thead > tr > th[data-column-name="${escaped}"], :scope > tbody > tr > td[data-column-name="${escaped}"], :scope > tfoot > tr > td[data-column-name="${escaped}"]`)
 
     cells.forEach(cell => {
       // Remember how the server rendered the cell (action columns have width/min-width but no max-width)
@@ -1163,7 +1335,7 @@ export default class extends Controller {
   }
 
   addResizeHandles(table) {
-    table.querySelectorAll("thead th[data-column-name]").forEach(header => {
+    table.querySelectorAll(HEADERS).forEach(header => {
       if (header.querySelector("[data-resize-handle]")) return
 
       const handle = document.createElement("div")
@@ -1292,7 +1464,7 @@ export default class extends Controller {
 
       if (!table) return
 
-      let headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+      let headers = Array.from(table.querySelectorAll(HEADERS))
       // Pinned cells need an opaque background that follows the row (hover, stripes): the theme's pinned_cell
       const pinnedCellClasses = (table.dataset.pinnedCellClass || "").split(/\s+/).filter(Boolean)
 
@@ -1303,7 +1475,7 @@ export default class extends Controller {
           pinnedData[name] = header.dataset.defaultPinned
         }
       })
-      const rows = onlyRows || table.querySelectorAll("tbody tr, tfoot tr")
+      const rows = onlyRows || table.querySelectorAll(ROWS)
 
       // Pinned columns jump to their edge, keeping their relative order, so they sit side by side
       // with no gap; unpinning restores the base order (stored order, else the server's)
@@ -1322,10 +1494,10 @@ export default class extends Controller {
       if (headerRow && !inOrder(headers)) {
         const byName = new Map(headers.map(h => [h.dataset.columnName, h]))
         pinOrder.forEach(n => byName.has(n) && headerRow.appendChild(byName.get(n)))
-        headers = Array.from(table.querySelectorAll("thead th[data-column-name]"))
+        headers = Array.from(table.querySelectorAll(HEADERS))
       }
       rows.forEach(row => {
-        const cells = Array.from(row.querySelectorAll("td[data-column-name]"))
+        const cells = Array.from(row.querySelectorAll(CELLS))
         if (inOrder(cells)) return
         const cellByName = new Map(cells.map(c => [c.dataset.columnName, c]))
         pinOrder.forEach(n => cellByName.has(n) && row.appendChild(cellByName.get(n)))
@@ -1358,7 +1530,7 @@ export default class extends Controller {
       })
 
       rows.forEach(row => {
-        const cells = row.querySelectorAll("td[data-column-name]")
+        const cells = row.querySelectorAll(CELLS)
         cells.forEach(cell => {
           // Only pinned cells carry these styles, and one that stays pinned to its side is updated
           // in place below: restyling cells that do not change makes the browser restyle the table
@@ -1437,7 +1609,7 @@ export default class extends Controller {
 
           // Apply to cells in all rows
           rows.forEach(row => {
-            const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
+            const cell = row.querySelector(`:scope > td[data-column-name="${columnName}"]`)
             if (cell?.classList.contains('infotable-pinned-left')) {
               cell.style.setProperty('left', `${leftOffset}px`, 'important')
               cell.style.setProperty('box-shadow', columnName === lastLeftPinned ? LEFT_EDGE : 'none', 'important')
@@ -1488,7 +1660,7 @@ export default class extends Controller {
 
           // Apply to cells in all rows
           rows.forEach(row => {
-            const cell = row.querySelector(`td[data-column-name="${columnName}"]`)
+            const cell = row.querySelector(`:scope > td[data-column-name="${columnName}"]`)
             if (cell?.classList.contains('infotable-pinned-right')) {
               cell.style.setProperty('right', `${rightOffset}px`, 'important')
               cell.style.setProperty('box-shadow', columnName === firstRightPinned ? RIGHT_EDGE : 'none', 'important')

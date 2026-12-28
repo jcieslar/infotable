@@ -3,13 +3,19 @@ module Infotable
   # looked up through the table's own query, so a row the user cannot see is a 404, then
   # `authorize_edit` (403). Only the editable attributes are accepted, anything else in the request
   # is dropped. A save answers with a Turbo Stream that re-renders the row with the table's partial.
+  # `show` renders one row (live updates re-read a broadcast row with it): `authorize` and the
+  # query's lookup apply, `authorize_edit` only decides whether the row gets edit controls.
   class RowsController < ApplicationController
     include TableLoading
     include ActionView::RecordIdentifier
 
-    before_action :load_editor_columns
+    before_action :load_editor_columns, except: :show
     before_action :load_record
-    before_action :authorize_record
+    before_action :authorize_record, except: :show
+
+    def show
+      render partial: "infotable/tables/table_rows", locals: { records: [ @record ], table_class: @table_class }
+    end
 
     # ?column=name: the editor of that one cell (inline); without it a form with every editable column (modal)
     def edit
