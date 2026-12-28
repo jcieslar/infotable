@@ -66,6 +66,38 @@ class AssociationColumnTest < ActiveSupport::TestCase
     assert_equal %w[one], titles(table, filters: { author: { value: @zed.id.to_s } })
   end
 
+  test "a grouped query and query_sql work too" do
+    grouped = build_table(Post) do
+      query { Post.left_joins(:comments).group("posts.id").select("posts.*, COUNT(comments.id) AS comments_n") }
+      column :author, association: true, sortable: true, searchable: true, filterable: true
+    end
+    raw = build_table(Post) do
+      query_sql "SELECT * FROM posts WHERE title <> 'three'", model: Post
+      column :author, association: true, sortable: true, searchable: true, filterable: true
+    end
+
+    [ grouped, raw ].each do |table|
+      assert_equal %w[one two], titles(table, sort: "author:desc").first(2)
+      assert_equal %w[one], titles(table, search: "zed", filters: { author: { value: @zed.id.to_s } })
+      assert_equal [ [ "Amy", @amy.id ], [ "Zed", @zed.id ] ], Infotable::Association.new(Post, column(table)).options(table.base_query)
+    end
+  end
+
+  test "a belongs_to of a table to itself" do
+    mentee = self.class.const_set(:Mentee, Class.new(ApplicationRecord) { self.table_name = "authors" })
+    mentee.belongs_to :mentor, class_name: mentee.name, foreign_key: :followers_count, optional: true
+    @amy.update!(followers_count: @zed.id)
+    @nobody.update!(followers_count: @amy.id)
+    table = build_table(mentee) { column :mentor, association: true, sortable: true, searchable: true, filterable: true }
+    names = ->(**params) { Infotable::TableQuery.new(table, ActionController::Parameters.new(params), nil).relation.pluck(:name) }
+
+    assert_equal %w[Amy], names.(search: "zed")
+    assert_equal %w[Amy], names.(filters: { mentor: { value: @zed.id.to_s } })
+    assert_equal %w[Nobody Amy], names.(sort: "mentor:asc") - %w[Zed] # Zed has no mentor: NULL sorts first or last by database
+  ensure
+    self.class.send(:remove_const, :Mentee) if self.class.const_defined?(:Mentee, false)
+  end
+
   test "a row without the associated record has an empty cell" do
     comment_table = build_table(Comment) { column :author, association: true }
     comment = Comment.new(author: nil)
