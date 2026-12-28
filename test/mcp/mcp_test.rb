@@ -210,6 +210,29 @@ class McpTest < ActiveSupport::TestCase
     assert report["problems"].any? { _1.start_with?("no authorize") }
   end
 
+  test "the MCP tools know association columns, select not_in and date presets" do
+    dsl = payload(call(Infotable::Mcp::DescribeDsl))
+    assert_includes dsl["column_options"], "association"
+    assert_equal %w[name label], dsl["association"]["options"]
+    assert_equal %w[in not_in], dsl["select_filter_ops"]
+    assert_includes dsl["date_presets"], "last_7_days"
+
+    posts = payload(call(Infotable::Mcp::ListTables)).find { _1["class"] == "PostsTable" }
+    assert_equal({ "name" => "author", "label" => nil }, posts["columns"].find { _1["name"] == "author" }["association"])
+
+    assert payload(call(Infotable::Mcp::TableOptions, model: "Comment"))["notes"].any? { _1.include?("association: true") }
+    assert_match(/column :author,\n\s+association: true/, payload(call(Infotable::Mcp::GenerateTable, model: "Comment"))["code"])
+  end
+
+  test "validate_table checks an association column against the model" do
+    source = "class X < Infotable::Base\n  query { Post.all }\n  column :author, association: true\n  column :comments, association: true\n  column :writer, association: { name: :author, label: :nickname }\nend"
+    problems = payload(call(Infotable::Mcp::ValidateTable, source: source))["problems"]
+
+    assert problems.none? { _1.include?(":author") && !_1.include?("nickname") }, problems.inspect
+    assert problems.any? { _1.include?("column :comments") && _1.include?("belongs_to") }, problems.inspect
+    assert problems.any? { _1.include?("nickname") }, problems.inspect
+  end
+
   test "an unknown table is an error, not a crash" do
     assert call(Infotable::Mcp::ValidateTable, name: "nothing_table").error?
   end
