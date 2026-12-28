@@ -17,6 +17,10 @@ class EngineTest < ActiveSupport::TestCase
     assert_equal UsersTable, Object.const_get(:UsersTable)
   end
 
+  test "the Infotable deprecator is registered with the host app" do
+    assert_same Infotable.deprecator, Rails.application.deprecators[:infotable]
+  end
+
   test "engine helpers available in host views" do
     assert_includes ApplicationController._helpers.ancestors, Infotable::TablesHelper
   end

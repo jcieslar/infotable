@@ -85,16 +85,23 @@ class TableThemeTest < ActiveSupport::TestCase
     assert_equal theme(:default)[:text_size], table.table_theme[:text_size]
   end
 
-  test "slim_rows still works and slim_rows false leaves the theme alone" do
-    assert_equal Infotable::Themes::ROW_SIZES[:slim][:cell_padding], build_table { slim_rows }.table_theme[:cell_padding]
-    assert build_table { slim_rows }.slim_rows_enabled?
+  test "slim_rows still works, warns, and slim_rows false leaves the theme alone" do
+    slim = assert_deprecated(/slim_rows is deprecated.*row_size :slim/, Infotable.deprecator) { build_table { slim_rows } }
+    assert_equal Infotable::Themes::ROW_SIZES[:slim][:cell_padding], slim.table_theme[:cell_padding]
+    assert assert_deprecated(/slim_rows_enabled\? is deprecated/, Infotable.deprecator) { slim.slim_rows_enabled? }
 
-    table = build_table do
-      theme :compact
-      slim_rows false
+    table = assert_deprecated(Infotable.deprecator) do
+      build_table do
+        theme :compact
+        slim_rows false
+      end
     end
     assert_equal theme(:compact)[:cell_padding], table.table_theme[:cell_padding]
-    assert_not table.slim_rows_enabled?
+    assert_not assert_deprecated(Infotable.deprecator) { table.slim_rows_enabled? }
+  end
+
+  test "row_size does not warn" do
+    assert_not_deprecated(Infotable.deprecator) { build_table { row_size :slim }.table_theme }
   end
 
   test "a slot the table replaces wins over row_size" do

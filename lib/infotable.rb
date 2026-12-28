@@ -6,6 +6,11 @@ require "infotable/engine"
 module Infotable
   class Error < StandardError; end
 
+  # Warns about options that go away in 2.0. Registered in the host's `Rails.application.deprecators`.
+  def self.deprecator
+    @deprecator ||= ActiveSupport::Deprecation.new("2.0", "Infotable")
+  end
+
   # Autoload core components
   autoload :Base, "infotable/base"
   autoload :Batches, "infotable/batches"
