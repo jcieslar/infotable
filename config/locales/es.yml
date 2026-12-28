@@ -125,7 +125,25 @@ es:
       select_all: "Seleccionar todas las filas"
       select_row: "Seleccionar fila"
       select_all_matching: "Seleccionar los %{count} resultados"
-      truncated: "Solo se han seleccionado las primeras %{max} filas"
+      applies_to: "%{count} de %{total}"
+      applies_to_none: "No se aplica a ninguna de las filas seleccionadas"
+      send_first: "Solo se pueden enviar las primeras %{max} de las %{count} filas seleccionadas. ¿Enviarlas?"
+      cancel: "Cancelar"
+      dismiss: "Cerrar"
+      done:
+        one: "%{label}: %{count} fila"
+        few: "%{label}: %{count} filas"
+        many: "%{label}: %{count} filas"
+        other: "%{label}: %{count} filas"
+      skipped:
+        one: "Se omitió %{count} fila seleccionada: la acción no se aplica a ella."
+        few: "Se omitieron %{count} filas seleccionadas: la acción no se aplica a ellas."
+        many: "Se omitieron %{count} filas seleccionadas: la acción no se aplica a ellas."
+        other: "Se omitieron %{count} filas seleccionadas: la acción no se aplica a ellas."
+      none: "%{label}: la acción no se aplica a ninguna de las filas seleccionadas."
+      failed: "No se pudo ejecutar la acción. Inténtalo de nuevo."
+      field_blank: "%{field} es obligatorio"
+      field_inclusion: "%{field}: elige una de las opciones"
 
     editing:
       hint: "Pulsa Intro o F2 para editar, Esc para cancelar"

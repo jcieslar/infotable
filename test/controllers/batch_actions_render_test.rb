@@ -43,13 +43,62 @@ class BatchActionsRenderTest < ActionDispatch::IntegrationTest
 
     # non-GET submissions are answered with a redirect, as Turbo expects
     delete "/posts/batch", params: { ids: [ "3" ] }
-    assert_redirected_to "/posts/batch?ids%5B%5D=3&via=DELETE"
+    assert_redirected_to "/posts/batch?count=1&ids%5B%5D=3&via=DELETE"
     follow_redirect!
     assert_select "#batch-result", "DELETE ids=3"
 
     post "/posts/batch", params: { ids: [ "4" ], _method: "patch" }
     follow_redirect!
     assert_select "#batch-result", "PATCH ids=4"
+  end
+
+  test "the JS sends a url: action's ids as JSON, past Rack's 4096 form fields, with the verb in X-HTTP-Method-Override" do
+    ids = (1..5000).map(&:to_s)
+    post "/posts/batch", params: { ids: ids, fields: { reason: "spam" } }.to_json,
+                         headers: { "Content-Type" => "application/json", "X-HTTP-Method-Override" => "PATCH" }
+
+    assert_redirected_to "/posts/batch?#{{ count: 5000, fields: { reason: "spam" }, ids: ids.first(100), via: "PATCH" }.to_query}"
+    follow_redirect!
+    assert_select "#batch-result", "PATCH ids=#{ids.first(100).join(',')} (5000 ids) fields=reason=spam"
+  end
+
+  test "an action with an if: marks each row's checkbox with the actions that apply to it" do
+    author = Author.first
+    draft = Post.create!(author: author, title: "d", status: "draft")
+    archived = Post.create!(author: author, title: "a", status: "archived")
+    get "/infotable/tables/moderation_posts_table", params: { per_page: 50 }
+
+    boxes = Nokogiri::HTML(response.body).css("tbody input[data-infotable--table-target=rowCheckbox]").index_by { _1["value"].to_i }
+    assert_equal "publish archive", boxes[draft.id]["data-batch-actions"]
+    assert_equal "", boxes[archived.id]["data-batch-actions"]
+    assert_equal "archive", boxes[@posts.first.id]["data-batch-actions"], "a post without status is not a draft"
+
+    get "/infotable/tables/posts_table"
+    assert_nil Nokogiri::HTML(response.body).at_css("tbody input[data-batch-actions]"), "no if:, no list"
+  end
+
+  test "handler: actions post to the engine; an action with fields renders its dialog in the table's theme" do
+    get "/moderation"
+    doc = Nokogiri::HTML(response.body)
+    buttons = doc.css("[data-infotable--table-target=batchBar] button[data-batch-name]").index_by { _1["data-batch-name"] }
+
+    assert_equal %w[feature publish move archive], buttons.keys
+    assert_equal [ "/infotable/tables/moderation_posts_table/batch_actions/feature", "post", "true" ], %w[data-batch-url data-batch-method data-batch-handled].map { buttons["feature"][_1] }
+    assert_equal "true", buttons["publish"]["data-batch-conditional"]
+    assert buttons["publish"].at_css("[data-batch-applies][hidden]")
+    assert_equal [ "/posts/batch", "patch", nil ], %w[data-batch-url data-batch-method data-batch-handled].map { buttons["archive"][_1] }
+    assert_equal "moderation_posts_table_batch_move", buttons["move"]["data-batch-dialog"]
+
+    theme = Infotable::Themes.fetch(:default)
+    dialog = doc.at_css("dialog#moderation_posts_table_batch_move")
+    assert_equal theme[:dialog], dialog["class"].split(" ", 4).last
+    assert_equal "Move %{count} posts to another category?", dialog.at_css("[data-batch-confirm-text]")["data-template"]
+    category = dialog.at_css("select[name=category][required]")
+    assert_equal [ "", *ModerationPostsTable::CATEGORIES ], category.css("option").map { _1["value"].to_s }
+    assert_includes category["class"], theme[:form_input]
+    assert dialog.at_css("textarea[name=note]:not([required])")
+    assert_equal "Move", dialog.at_css("button[type=submit]").text
+    assert doc.at_css("#moderation_posts_table_batch_flash")
   end
 
   test "pl and en have the batch strings" do

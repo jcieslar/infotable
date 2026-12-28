@@ -18,6 +18,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
+- ☑️ **Batch actions** - Run by the engine (`handler:`) or your endpoint (`url:`), per-row `if:`, a dialog with `fields:`, any number of rows; see [Batch actions](#batch-actions)
 - 🔗 **Association columns** - `column :author, association: true` shows, sorts, searches and filters a `belongs_to` with no join or `filter_options` to write; see [Association columns](#association-columns)
 - 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
@@ -142,7 +143,8 @@ end
 
 ### Security
 
-Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}`. A table without an
+Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}` (and `batch_actions/:action` for
+the `handler:` batch actions). A table without an
 `authorize { |controller| ... }` block is readable (and exportable as CSV) by **everyone who can reach the
 route**, unless the engine controllers inherit your app's authentication. The installer therefore sets
 `config.parent_controller = "ApplicationController"`; keep it (or point it at a controller with your
@@ -158,7 +160,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `drawer_position` | Symbol | `:right` | Position of filter/column drawer (`:left` or `:right`) |
 | `drawer_width` | String | `"26rem"` | Width of the drawer (`px`, `rem`, `em`, `vw` or `%`; anything else falls back to the default) |
 | `parent_controller` | String | `"ActionController::Base"` (the installer sets `"ApplicationController"`) | Controller the engine's controllers inherit from. Set it to `"ApplicationController"` to reuse your authentication |
-| `max_select_all` | Integer, nil | `4000` | "Select all N matching" collects at most this many ids (each is sent as `ids[]`; Rack accepts 4096 parameters per request) |
+| `max_select_all` | Integer, nil | `50_000` | With "select all N matching", a `url:` batch action gets at most this many ids (a JSON body of about 500 KB; `nil` = no limit). `handler:` actions are not limited: the engine finds the rows itself |
 | `table_min_height` | String | `"400px"` | Minimum table height |
 | `table_max_height` | String | `"600px"` | Maximum table height (enables scrolling) |
 | `autofilter` | Boolean | `true` | Auto-apply filters on change (debounced) vs manual apply |
@@ -181,6 +183,7 @@ rails generate infotable:table Admin::Order --only=id number status   # or --ski
 rails generate infotable:table Order --per-page=50 --sort=placed_at:desc --toolbar=rail --checkbox \
   --authorize="controller.current_user&.admin?"   # also --row-click --infinite-scroll --countless
 rails generate infotable:table Order --editable=status notes --edit-mode=both   # editable columns, see Editing
+rails generate infotable:table Order --batch-actions=archive ship   # handler: batch actions to fill in
 ```
 
 It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens are left out, a `belongs_to`'s foreign key becomes an [association column](#association-columns) named after the association, a polymorphic `belongs_to` a commented hint). `--only` and `--skip` take the association's name or its foreign key.
@@ -492,20 +495,96 @@ To measure your own changes on big tables: `ruby script/benchmark.rb --help` (se
 
 #### Batch actions
 
-Row checkboxes plus an action bar. The gem renders them and sends the selected ids as `ids[]` to your endpoints:
+Row checkboxes plus an action bar. An action either sends the selected ids to your own endpoint
+(`url:`), or is run by the engine on the selected rows (`handler:`):
 
 ```ruby
 batch_actions do
+  # Your endpoint gets params[:ids] (an Array of strings)
   action :feature, label: "Feature", url: "/posts/batch", method: :patch, color: :primary
   action :delete,  label: "Delete",  url: "/posts/batch", method: :delete, color: :danger,
                    confirm: "Delete %{count} posts?"
+
+  # Run by the engine: no route or controller of yours
+  action :archive, handler: ->(posts) { posts.update_all(archived_at: Time.current) }
+
+  # Only for the rows it applies to
+  action :publish, if: ->(post) { post.draft? },
+                   handler: ->(posts) { posts.update_all(status: "published") }
+
+  # Asks for values in a dialog first
+  action :move, label: "Move", confirm: "Move %{count} posts?",
+                fields: { category: { as: :select, options: Category.names, required: true }, note: :textarea },
+                handler: ->(posts, fields, controller) {
+                  posts.update_all(category: fields[:category])
+                  "Moved #{posts.size} posts to #{fields[:category]}"
+                }
 end
+
+batch_action :reindex, handler: ->(posts) { SearchIndex.update(posts) } # adds one action to the list
 
 # Checkboxes only (read the selection from your own JavaScript)
 checkbox_column
 ```
 
-`color:` is one of `:default`, `:primary`, `:success`, `:warning`, `:danger`; `method:` is one of `:get`, `:post`, `:put`, `:patch`, `:delete`.
+`color:` is one of `:default`, `:primary`, `:success`, `:warning`, `:danger`; `method:` (for `url:`
+actions) is one of `:get`, `:post`, `:put`, `:patch`, `:delete`. `confirm:` asks before the action runs
+(`%{count}` is the number of rows it applies to). Every action is an `Infotable::BatchAction`
+(`PostsTable.batch_action_list`, `PostsTable.find_batch_action(:move)`); a mistake in a definition
+raises `ArgumentError` when the table is defined.
+
+**`handler:`** actions post to the engine (`POST /infotable/tables/:name/batch_actions/:action`), which
+checks the table's `authorize`, finds the selected rows through the table's `query` under the current scope
+tab, filters and search (a row the user cannot see is never touched), runs the action's `if:` again on
+each of them, and calls the handler with:
+
+- `records`: the rows, as a relation of the model by primary key (`update_all`, `find_each`, `each`...),
+- `fields`: the values of the action's `fields:` (strings; an unticked checkbox is `"0"`),
+- `controller`: the engine's controller (`current_user`, `params`...).
+
+The handler may take fewer arguments (`->(posts) { }`). A String it returns is the message shown above the
+table (`{ alert: "..." }` shows an alert); otherwise the message is "Archive: 12 rows", plus how many
+selected rows the action's `if:` skipped. Then the table reloads in place and the selection is cleared.
+
+**`if:`** gets the record (and the controller, if it takes two arguments) and runs once per row as the rows
+render, so keep it cheap. The bar shows how many of the selected rows each such action applies to
+("Publish 2 of 5") and disables the action when it applies to none (with every matching row selected
+only the engine knows, so the bar shows no count). The browser's count is a hint: the
+engine checks `if:` again for a `handler:`. A `url:` action gets only the ids of the rows its `if:`
+accepts, but your endpoint gets them from the browser, so check them there:
+
+```ruby
+def publish
+  posts = PostsTable.batch_scope(:publish, params[:ids], self) # the table's query, the ids, the action's if:
+  posts.update_all(status: "published")
+  redirect_to posts_path, status: :see_other
+end
+```
+
+**`fields:`** are the inputs of a `<dialog>` that opens before the action runs: a type (`:text`,
+`:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime`) or a Hash with `as:`, `label:`,
+`options:` (an Array or a Proc, like `filter_options`; a select picks one of them) and `required:`. The
+dialog shows `confirm:` and uses the editing dialog's theme slots (`dialog`, `dialog_title`, `form_label`,
+`form_input`, `button`, `button_primary`). The engine checks the values again: a missing required value or a
+choice the select does not offer leaves the dialog open with the error. A `url:` action gets them as
+`params[:fields]`.
+
+**How the selection travels.** The ids go in a JSON body (`{ "ids": [...], "fields": {...} }`), so
+there is no limit on their number: form fields (`ids[]=`) stop at Rack's 4,096 parameters. Turbo
+handles the answer like a form's: your endpoint redirects (use `status: :see_other`) or answers with a
+Turbo Stream, and `params[:ids]` is the same Array as before. `put`, `patch` and `delete` go as a POST
+with `X-HTTP-Method-Override` (what Rails' `_method` field does). A `get` action is a visit with the ids
+in the URL, which gets long with thousands of rows: use another verb for large selections.
+
+"Select all N matching" (once every loaded row is ticked) selects every row that matches the current
+scope, filters and search without collecting their ids; unticking a row leaves it out. A `handler:`
+action then sends only the table's state and the engine finds the rows itself. A `url:` action fetches the
+ids when it runs, at most `config.max_select_all` of them (default 50,000, about 500 KB of JSON, under
+nginx's 1 MB default `client_max_body_size`); with more rows than that, the user is asked before only the
+first ones (in the table's order) are sent.
+
+The table fires `infotable:selection-changed` on each change with `detail: { table, ids, all, count }`:
+the ticked ids, or with every matching row selected `all: true`, the rows' `count` and no ids.
 
 #### Table Height
 
@@ -1303,7 +1382,7 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 |------|--------------|
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
-| `describe_dsl` | Column options, types, filters, formatters, themes, editing options, settings and test helpers of the installed version |
+| `describe_dsl` | Column options, types, filters, formatters, themes, editing options, batch action options, settings and test helpers of the installed version |
 | `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |

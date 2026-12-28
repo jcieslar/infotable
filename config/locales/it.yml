@@ -125,7 +125,25 @@ it:
       select_all: "Seleziona tutte le righe"
       select_row: "Seleziona riga"
       select_all_matching: "Seleziona tutti i %{count} risultati"
-      truncated: "Sono selezionate solo le prime %{max} righe"
+      applies_to: "%{count} di %{total}"
+      applies_to_none: "Non si applica a nessuna delle righe selezionate"
+      send_first: "Si possono inviare solo le prime %{max} delle %{count} righe selezionate. Inviarle?"
+      cancel: "Annulla"
+      dismiss: "Chiudi"
+      done:
+        one: "%{label}: %{count} riga"
+        few: "%{label}: %{count} righe"
+        many: "%{label}: %{count} righe"
+        other: "%{label}: %{count} righe"
+      skipped:
+        one: "%{count} riga selezionata è stata saltata: l’azione non si applica."
+        few: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+        many: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+        other: "%{count} righe selezionate sono state saltate: l’azione non si applica."
+      none: "%{label}: l’azione non si applica a nessuna delle righe selezionate."
+      failed: "Impossibile eseguire l’azione. Riprova."
+      field_blank: "%{field} è obbligatorio"
+      field_inclusion: "%{field}: scegli una delle opzioni"
 
     editing:
       hint: "Premi Invio o F2 per modificare, Esc per annullare"

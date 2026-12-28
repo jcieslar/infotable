@@ -9,7 +9,7 @@ module Infotable
 
       class Error < StandardError; end
 
-      FLAGS = %i[only skip per_page sort toolbar theme theme_switcher row_click infinite_scroll countless checkbox authorize editable edit_mode aggregate scopes].freeze
+      FLAGS = %i[only skip per_page sort toolbar theme theme_switcher row_click infinite_scroll countless checkbox batch_actions authorize editable edit_mode aggregate scopes].freeze
 
       def initialize(model, settings = {})
         @model = model.to_s
