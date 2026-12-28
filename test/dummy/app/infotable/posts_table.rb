@@ -4,7 +4,7 @@ class PostsTable < Infotable::Base
     Post.preload(:comments)
   end
 
-  # Bulk actions: checkboxes + action bar; the app receives ids[] (see PostsController#batch)
+  # Bulk actions: checkboxes + action bar; the app receives params[:ids] (see PostsController#batch)
   batch_actions do
     action :export, label: "Export selected", url: "/posts/batch", method: :get
     action :feature, label: "Feature", url: "/posts/batch", method: :patch, color: :primary

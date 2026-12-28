@@ -154,8 +154,9 @@ end
 
 ### Security
 
-Tables are served by the engine at `/infotable/tables/:name/{data,export,ids}` (and `batch_actions/:action` for
-the `handler:` batch actions). A table without an
+Tables are served by the engine under `/infotable/tables/:name`: the table, its `data`, `export`, `ids` and
+`footer`, single rows (`rows/:id`, for editing and live updates) and the `handler:` batch actions
+(`batch_actions/:action`). Every one of them runs the table's `authorize` first. A table without an
 `authorize { |controller| ... }` block is readable (and exportable) by **everyone who can reach the
 route**, unless the engine controllers inherit your app's authentication. The installer therefore sets
 `config.parent_controller = "ApplicationController"`; keep it (or point it at a controller with your
@@ -178,6 +179,8 @@ default (`ActionController::Base`) applies no authentication at all.
 | `autofilter` | Boolean | `true` | Auto-apply filters on change (debounced) vs manual apply |
 | `url_state` | Boolean | `true` | Mirror search, filters, sort and page in the address bar (override per table with `url_state false`) |
 | `max_filter_options` | Integer | `500` | Cap on `<option>`s in a select filter (`nil` = no cap) |
+| `nil_value` | String | `"-"` | Shown in a cell whose value is `nil` (a table's `nil_value` wins) |
+| `empty_value` | String | `"-"` | Shown in a cell whose value is `""` (a table's `empty_value` wins) |
 | `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
 | `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
@@ -365,6 +368,8 @@ column :editor_email, association: { name: :editor, label: :email } # the column
 | `pinned` | Symbol | `nil` | Pin column (`:left`, `:right`, or `nil`) |
 | `width` | String | Auto (see defaults) | Column width (e.g., `"200px"`) |
 | `formatter` | Symbol/Proc/Hash | `nil` | Custom formatter (see Formatters) |
+| `formatter_options` | Hash | `nil` | Options of a named formatter, e.g. `{ format: :short }` for `:date` (see [Formatters](#formatters)) |
+| `exportable` | Boolean | `true` (`false` for action columns) | `false` keeps the column out of every [export](#export-csv-excel-json) |
 | `filter_type` | Symbol | Auto-detected | Filter UI type (`:text`, `:number`, `:date`, `:select`, `:boolean`) |
 | `filter_options` | Array/Proc | `nil` | Options for select filters (`["a", "b"]`, `[["Label", value]]` or a Proc) |
 | `filter_options_cache` | Duration | `nil` | Cache a Proc's result with `Rails.cache`, e.g. `5.minutes`. Keyed per table and column, so do not use it for options that depend on the current user |
@@ -430,14 +435,14 @@ The box sits in the header bar. With `toolbar :rail` there is no header, so it m
 
 #### Filters
 
-Filter types are inferred from the column type or set with `filter_type:`.
+Filter types are inferred from the column type or set with `filter_type:`. The operators below are the `filters[name][op]` values of the request; [Filter Types](#filter-types) has what the drawer shows.
 
 | Type | Operators |
 |------|-----------|
-| text | contains, equals, starts with, ends with, not contains, is empty, is not empty |
+| text | `contains` (the default) `exact` `not_contain` `starts_with` `ends_with` `is_empty` `is_not_empty` |
 | number | `eq` `neq` `gt` `gte` `lt` `lte` `between` `is_empty` `is_not_empty` (plain `from`/`to` still work; the drawer shows them as "Between") |
 | date | `on` `before` `after` `between` `is_empty` `is_not_empty` (plain `from`/`to` still work), and the quick picks `today` `yesterday` `last_7_days` `last_30_days` `this_month` `last_month` `this_year` |
-| boolean | any, yes, no |
+| boolean | `true` `false` `is_empty` `is_not_empty` in `filters[name][value]` (blank: any) |
 | select | is (`in`, the default) or is not (`not_in`) one value, or several with `filter_multi_select: true` |
 
 Filters, search and sort survive pagination, per-page changes and export.
@@ -545,6 +550,7 @@ batch_action :reindex, handler: ->(posts) { SearchIndex.update(posts) } # adds o
 
 # Checkboxes only (read the selection from your own JavaScript)
 checkbox_column
+checkbox_column id_method: :uuid   # the value a row's checkbox sends (default :id)
 ```
 
 `color:` is one of `:default`, `:primary`, `:success`, `:warning`, `:danger`; `method:` (for `url:`
@@ -676,7 +682,7 @@ row_size :slim
 # Mid - Medium padding (px-4 py-2.5) - default text size
 row_size :mid
 
-# Default - Full padding (px-6 py-4) with normal text (default)
+# Default - Full padding (px-6 py-4) with normal text, as the :default theme has
 row_size :default
 ```
 
@@ -702,6 +708,17 @@ Show or hide the filters button:
 ```ruby
 show_filters_button false  # Hide filters button
 ```
+
+#### Title and empty cells
+
+```ruby
+table_title "Orders"                   # default: the class name, "Orders Table"
+table_subtitle "Every order of the account"
+nil_value "n/a"                        # a nil value (default: config.nil_value, "-")
+empty_value ""                         # an empty string (default: config.empty_value, "-")
+```
+
+The view helper's `title:` and `subtitle:` win over these for one rendering. Boolean, action and avatar cells format `nil` themselves and ignore `nil_value`.
 
 ---
 
@@ -1016,7 +1033,7 @@ column :status, partial: "orders/status"
 
 - Locals: `record` (the row's record), `value` (the raw cell value: the attribute, or what `value:` returns, `nil` included) and `column` (the column's definition, e.g. `column[:name]`).
 - The partial renders every cell of the column: on pages, rows added by infinite scroll, a row re-rendered after an [edit](#editing) or a [live update](#live-updates). It runs in the engine's view, so your app's route helpers need `main_app.` (`main_app.order_tracking_path(record)`); your app's helpers are there when `parent_controller` is your `ApplicationController` (the installer sets it).
-- The CSV export and [footer totals](#footer-totals) use the raw value, not the partial.
+- [Exports](#export-csv-excel-json) (CSV, JSON and XLSX) and [footer totals](#footer-totals) use the raw value, not the partial.
 - `partial:` and `formatter:` cannot be combined; the table definition raises `ArgumentError`.
 - A partial per cell costs a template render each: fine for a page of rows, keep it simple on tables with hundreds of rows per page.
 
@@ -1036,7 +1053,7 @@ column :name,
   filter_type: :text
 ```
 
-Operators: Contains, Starts with, Ends with, Equals, Does not contain
+Operators: Contains, Exact match, Does not contain, Starts with, Ends with, Is empty, Is not empty
 
 #### Number Filter (`:number`)
 
@@ -1046,7 +1063,7 @@ column :age,
   filter_type: :number
 ```
 
-Operators: Equals, Greater than, Less than, Greater or equal, Less or equal, Between
+Operators: Between, Equals, Does not equal, Greater than, Greater than or equal, Less than, Less than or equal, Is empty, Is not empty
 
 #### Date Filter (`:date`)
 
@@ -1091,7 +1108,7 @@ column :active,
   filter_type: :boolean
 ```
 
-Options: True, False, Any
+Options: All, True, False, Empty, Not empty
 
 ### Auto-apply Filters
 
@@ -1258,7 +1275,7 @@ With one format the toolbar has an "Export CSV" button; with several, an "Export
 |--------|------|
 | `:csv` | A header row of labels, then the raw values (formatters are for the screen): dates and times in ISO 8601, `true`/`false`, lists joined with `", "`, `nil` and `""` as the table's `nil_value` / `empty_value`. Text that a spreadsheet would run as a formula (`=`, `+`, `-`, `@` at the start, except plain numbers) gets a leading `'`. Streamed. |
 | `:json` | An array with an object per row, keyed by column name. Values keep their type: numbers, booleans, `null`, lists as arrays; times and dates are ISO 8601 strings and decimals strings, as Rails encodes them. Streamed. |
-| `:xlsx` | One sheet named after the table, with a bold header row that stays in view. Numbers, booleans, dates and times are Excel values; text is always text (`"00123"` stays `00123`, `"=1+1"` is never run as a formula); `nil` is an empty cell. Built in memory, at most 1,048,575 rows (what an Excel sheet holds). |
+| `:xlsx` | One sheet named after the table, with a bold header row that stays in view. Numbers, booleans, dates and times are Excel values; text is always text (`"00123"` stays `00123`, `"=1+1"` is never run as a formula); `nil` is an empty cell. Built in memory. A sheet holds 1,048,575 rows, so an XLSX export of more rows is refused like one over the [row limit](#row-limit). |
 
 XLSX needs the [caxlsx](https://github.com/caxlsx/caxlsx) gem, which is not a dependency of infotable:
 
@@ -1504,6 +1521,8 @@ The result:
 
 `assert_infotable_includes(result, *records)` and `assert_infotable_excludes(result, *records)` check the page's rows (Minitest, and RSpec example groups from rspec-rails; in plain RSpec use `expect(result.records).to include(user)`).
 
+The gem's own `test/integration/test_helpers_test.rb` runs `run_infotable` against the dummy app's tables and compares each result with what the engine's endpoint renders for the same params.
+
 ---
 
 ## Instrumentation
@@ -1671,10 +1690,10 @@ end
 
 ```ruby
 class PostsTable < Infotable::Base
-  query { Post.published.includes(:author) }
+  query { Post.published }
 
   column :title, sortable: true
-  column :author, sortable: true
+  column :author, association: true, sortable: true   # preloads the author, sorts by its name
   column :published_at, type: :datetime, sortable: true
 
   infinite_scroll true
@@ -1721,7 +1740,7 @@ end
 ```ruby
 # Slim - Compact for dense data
 class CompactDataTable < Infotable::Base
-  query { Data.all }
+  query { Measurement.all }
 
   column :id
   column :name
@@ -1749,7 +1768,7 @@ class ReadableTable < Infotable::Base
   column :author
   column :published_at, type: :datetime
 
-  row_size :default # Full padding (or omit - it's the default)
+  row_size :default # Full padding (without row_size, the table's theme decides)
 end
 ```
 
@@ -1845,7 +1864,20 @@ cd test/dummy && bin/rails server                        # http://localhost:3000
 
 The seeds do not create products: run `bin/rails app:db:seed_products` (100k+ rows, good for trying big tables) before opening `/products`.
 
-Open `/` for the list of demo tables (`/users`, `/products`, `/authors`, `/posts`, `/comments`). Another port: `bin/rails server -p 3001`.
+Open `/` for the list of demo pages. Another port: `bin/rails server -p 3001`. Each page runs tables from `test/dummy/app/infotable/`, so you can read the definition behind what you see:
+
+| Page | Table | Shows |
+|------|-------|-------|
+| `/` | `cms/users_table.rb`, `cms/admins/users_table.rb` | Tables in subfolders |
+| `/users` | `users_table.rb` | Filters, search, scope tabs, action links |
+| `/products` | `products_table.rb` | 100k+ rows, infinite scroll, footer totals, CSV, XLSX and JSON export |
+| `/authors` | `authors_table.rb` | `toolbar :rail`, `table_height :fill`, CSV and JSON export |
+| `/posts` | `posts_table.rb` | An association column, infinite scroll, `url:` batch actions (`PostsController#batch` shows what it gets) |
+| `/comments` | `comments_table.rb` | Association and virtual columns, row links, `row_class`, `row_data`, `row_click` |
+| `/themes` | `compact_users_table.rb`, `themed_users_table.rb`, `comfortable_users_table.rb`, `switchable_users_table.rb` | The three themes and the theme switcher |
+| `/editing` | `editable_users_table.rb`, `editable_posts_table.rb` | Inline and modal editing, footer totals |
+| `/moderation` | `moderation_posts_table.rb` | `handler:` batch actions with `if:` and a dialog, next to a `url:` action |
+| `/rows` | `detailed_users_table.rb` | Cells from a partial, expandable rows, live updates |
 
 While you work on views or JavaScript, `cd test/dummy && bin/dev` runs the server together with `tailwindcss:watch` (it needs the `foreman` gem, `bin/dev` installs it). Restart the server after changing Ruby code of the gem.
 
