@@ -571,15 +571,9 @@ render, so keep it cheap. The bar shows how many of the selected rows each such 
 ("Publish 2 of 5") and disables the action when it applies to none (with every matching row selected
 only the engine knows, so the bar shows no count). The browser's count is a hint: the
 engine checks `if:` again for a `handler:`. A `url:` action gets only the ids of the rows its `if:`
-accepts, but your endpoint gets them from the browser, so check them there:
-
-```ruby
-def publish
-  posts = PostsTable.batch_scope(:publish, params[:ids], self) # the table's query, the ids, the action's if:
-  posts.update_all(status: "published")
-  redirect_to posts_path, status: :see_other
-end
-```
+accepts, but your endpoint gets them from the browser, so check them there with
+`PostsTable.batch_scope(:publish, params[:ids], self)`: the rows of the table's query among the ids that
+the action's `if:` accepts (see [Write an endpoint for a `url:` action](docs/batch_actions.md#write-an-endpoint-for-a-url-action)).
 
 **`fields:`** are the inputs of a `<dialog>` that opens before the action runs: a type (`:text`,
 `:textarea`, `:number`, `:select`, `:checkbox`, `:date`, `:datetime`) or a Hash with `as:`, `label:`,
@@ -605,6 +599,10 @@ first ones (in the table's order) are sent.
 
 The table fires `infotable:selection-changed` on each change with `detail: { table, ids, all, count }`:
 the ticked ids, or with every matching row selected `all: true`, the rows' `count` and no ids.
+
+[docs/batch_actions.md](docs/batch_actions.md) compares `handler:` and `url:`, walks through a handler and an
+endpoint, and lists what the engine checks and what your endpoint must check. The dummy app's `/moderation`
+page (`test/dummy/app/infotable/moderation_posts_table.rb`) has both kinds of action.
 
 #### Table Height
 
