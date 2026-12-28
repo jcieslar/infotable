@@ -65,6 +65,13 @@ class ActiveFiltersTest < ActionView::TestCase
     assert_equal [ "Thirty" ], chips({ "age" => { "value" => "30" } }, table: table).map { _1[:text] }
   end
 
+  test "a not_in select chip says is not" do
+    assert_equal [ "Is not active" ], texts({ "status" => { "op" => "not_in", "value" => "active" } })
+    assert_equal [ "Is not active, pending" ], texts({ "status" => { "op" => "not_in", "value" => %w[active pending] } })
+    assert_equal [ "active" ], texts({ "status" => { "op" => "in", "value" => "active" } })
+    assert_empty texts({ "status" => { "op" => "not_in", "value" => "" } })
+  end
+
   test "chips carry the column name, type and label for removal" do
     chip = chips({ "age" => { "from" => "30" } }).first
     assert_equal({ name: "age", type: "number", label: "Age" }, chip.slice(:name, :type, :label))

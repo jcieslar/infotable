@@ -82,6 +82,9 @@ fr:
         "on": "Le"
         before: "Avant"
         after: "Après"
+      select_ops:
+        in: "Est"
+        not_in: "N'est pas"
 
     formatters:
       ago: "il y a %{time}"

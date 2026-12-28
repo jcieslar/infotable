@@ -425,7 +425,9 @@ export default class extends Controller {
         break
 
       case 'select':
-        // Clear select value (single or multi)
+        // Back to "is", then clear the value (single or multi)
+        const selectOp = field('op')
+        if (selectOp) selectOp.value = ''
         const selectInput = field('value')
         if (selectInput) {
           if (selectInput.multiple) {

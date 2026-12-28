@@ -1,20 +1,30 @@
-<%# Select filter - dropdown with options (single or multi-select) %>
+<%# Select filter: the row's value is (or is not) one of the chosen options (single or multi-select) %>
 <%
   # Options: array or Proc (optionally cached and always capped, see Infotable::TablesHelper#infotable_filter_options)
   options, total_options = infotable_filter_options(local_assigns[:table_class], column)
 
   # Check if multi-select is enabled
   is_multi = column[:filter_multi_select] || false
+  select_class = "block w-full appearance-none rounded-lg border-0 bg-gray-50 hover:bg-gray-100 pl-3 py-2 text-base sm:text-sm text-neutral-900 ring-1 ring-inset ring-gray-200 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-75"
+  chevron_class = "pr-10 bg-[url('data:image/svg+xml,%3csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20fill=%27none%27%20viewBox=%270%200%2020%2020%27%3e%3cpath%20stroke=%27%23737373%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%20stroke-width=%271.5%27%20d=%27M6%208l4%204%204-4%27/%3e%3c/svg%3e')] bg-[right_0.75rem_center] bg-no-repeat bg-[length:1.25em_1.25em]"
 %>
+
+<div class="grid grid-cols-[1fr_2fr] items-start gap-2">
+  <select name="filters[<%= column[:name] %>][op]"
+          id="<%= infotable_filter_id(table_name, column, 'op') %>"
+          class="<%= select_class %> <%= chevron_class %>">
+    <option value=""><%= t('infotable.filters.select_ops.in') %></option>
+    <option value="not_in"><%= t('infotable.filters.select_ops.not_in') %></option>
+  </select>
 
 <% if is_multi %>
   <%# Multi-select %>
   <div class="relative">
-    <select name="filters[<%= column[:name] %>][]"
+    <select name="filters[<%= column[:name] %>][value][]"
             id="<%= infotable_filter_id(table_name, column, 'value') %>"
             multiple
             size="6"
-            class="block w-full appearance-none rounded-lg border-0 bg-gray-50 hover:bg-gray-100 pl-3 py-2 pr-8 text-base sm:text-sm text-neutral-900 ring-1 ring-inset ring-gray-200 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-75"
+            class="<%= select_class %> pr-8"
             style="min-height: 120px;">
       <% options.each do |option| %>
         <% if option.is_a?(Array) %>
@@ -35,13 +45,12 @@
       </svg>
     </button>
   </div>
-  <p class="mt-1.5 text-xs text-neutral-500"><%= t('infotable.filters.multi_select_hint') %></p>
 <% else %>
   <%# Single select %>
   <div class="relative">
     <select name="filters[<%= column[:name] %>][value]"
             id="<%= infotable_filter_id(table_name, column, 'value') %>"
-            class="block w-full appearance-none rounded-lg border-0 bg-gray-50 hover:bg-gray-100 pr-10 pl-3 py-2 text-base sm:text-sm text-neutral-900 ring-1 ring-inset ring-gray-200 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-100 disabled:opacity-75 bg-[url('data:image/svg+xml,%3csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20fill=%27none%27%20viewBox=%270%200%2020%2020%27%3e%3cpath%20stroke=%27%23737373%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%20stroke-width=%271.5%27%20d=%27M6%208l4%204%204-4%27/%3e%3c/svg%3e')] bg-[right_0.75rem_center] bg-no-repeat bg-[length:1.25em_1.25em]">
+            class="<%= select_class %> <%= chevron_class %>">
       <option value=""><%= t('infotable.filters.all') %></option>
       <% options.each do |option| %>
         <% if option.is_a?(Array) %>
@@ -62,6 +71,10 @@
       </svg>
     </button>
   </div>
+<% end %>
+</div>
+<% if is_multi %>
+  <p class="mt-1.5 text-xs text-neutral-500"><%= t('infotable.filters.multi_select_hint') %></p>
 <% end %>
 <% if total_options > options.size %>
   <p class="mt-1.5 text-xs text-amber-600" data-filter-options-truncated><%= t('infotable.filters.options_truncated', shown: options.size, total: total_options) %></p>

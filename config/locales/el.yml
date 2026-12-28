@@ -82,6 +82,9 @@ el:
         "on": "Στις"
         before: "Πριν από"
         after: "Μετά από"
+      select_ops:
+        in: "Είναι"
+        not_in: "Δεν είναι"
 
     formatters:
       ago: "πριν από %{time}"

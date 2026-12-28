@@ -352,7 +352,8 @@ module Infotable
         return values.map { |v| infotable_boolean_chip_text(v) }.join(", ") if type == "boolean"
 
         names = labels.call
-        values.map { |v| names.fetch(v, v) }.join(", ")
+        text = values.map { |v| names.fetch(v, v) }.join(", ")
+        params.is_a?(Hash) && params[:op] == "not_in" ? "#{t('infotable.filters.select_ops.not_in')} #{text}" : text
       else
         return unless params.is_a?(Hash)
 

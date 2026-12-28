@@ -82,6 +82,9 @@ en:
         "on": "On"
         before: "Before"
         after: "After"
+      select_ops:
+        in: "Is"
+        not_in: "Is not"
 
     formatters:
       ago: "%{time} ago"

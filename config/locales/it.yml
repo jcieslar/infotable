@@ -82,6 +82,9 @@ it:
         "on": "Il"
         before: "Prima del"
         after: "Dopo il"
+      select_ops:
+        in: "È"
+        not_in: "Non è"
 
     formatters:
       ago: "%{time} fa"

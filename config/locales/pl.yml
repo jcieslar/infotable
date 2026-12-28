@@ -82,6 +82,9 @@ pl:
         "on": "W dniu"
         before: "Przed"
         after: "Po"
+      select_ops:
+        in: "Jest"
+        not_in: "Nie jest"
 
     formatters:
       ago: "%{time} temu"

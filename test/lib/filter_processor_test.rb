@@ -282,3 +282,37 @@ class SelectFilterOnSqlColumnTest < ActiveSupport::TestCase
     assert_empty filter(t, "author" => "NaN")
   end
 end
+
+class SelectNotInTest < ActiveSupport::TestCase
+  setup do
+    create_users # statuses active, inactive, pending; Carol has no company
+    @table = build_table do
+      column :status, filterable: true, filter_type: :select
+      column :company, filterable: true, filter_type: :select, filter_multi_select: true
+      column :age, type: :integer, filterable: true, filter_type: :select
+    end
+  end
+
+  def names(f) = filter(@table, f).order(:id).pluck(:name)
+
+  test "not_in keeps the rows whose value is none of the chosen ones" do
+    assert_equal [ "Bob_100%", "Carol Jones" ], names("status" => { "op" => "not_in", "value" => "active" })
+    assert_equal [ "Carol Jones" ], names("status" => { "op" => "not_in", "value" => %w[active inactive] })
+  end
+
+  test "not_in keeps rows without a value" do
+    assert_equal [ "Bob_100%", "Carol Jones" ], names("company" => { "op" => "not_in", "value" => [ "Acme" ] })
+  end
+
+  test "in is the default operator, and an unknown one" do
+    assert_equal [ "Alice Smith" ], names("status" => { "op" => "in", "value" => "active" })
+    assert_equal [ "Alice Smith" ], names("status" => { "op" => "nonsense", "value" => "active" })
+  end
+
+  test "not_in with no value, or none the column type can hold, keeps every row" do
+    assert_equal 3, names("status" => { "op" => "not_in", "value" => "" }).size
+    assert_equal 3, names("status" => { "op" => "not_in" }).size
+    assert_equal 3, names("age" => { "op" => "not_in", "value" => "abc" }).size
+    assert_equal [ "Bob_100%", "Carol Jones" ], names("age" => { "op" => "not_in", "value" => [ "30", "abc" ] })
+  end
+end

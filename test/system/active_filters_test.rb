@@ -76,6 +76,22 @@ class ActiveFiltersTest < ApplicationSystemTestCase
     assert_equal "", find("input[name='search']").value
   end
 
+  test "a select filter can exclude a value" do
+    open_filters
+    find("select[name='filters[status][value]']").select "active"
+    assert_selector chip("status"), text: "active"
+    names(1)
+
+    find("select[name='filters[status][op]']").select "Is not"
+    assert_selector chip("status"), text: "Is not active"
+    assert_equal [ "Bob_100%", "Carol Jones" ], names(2).sort
+
+    find("#{chip('status')} button").click
+    assert_no_selector chip("status")
+    names(3)
+    assert_equal "", find("select[name='filters[status][op]']", visible: :all).value
+  end
+
   test "a shared link shows the chips" do
     visit "/users?users_table[filters][age][from]=45&users_table[search]=bob"
     wait_for_table("users_table")

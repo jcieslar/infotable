@@ -82,6 +82,9 @@ es:
         "on": "El"
         before: "Antes de"
         after: "Después de"
+      select_ops:
+        in: "Es"
+        not_in: "No es"
 
     formatters:
       ago: "hace %{time}"

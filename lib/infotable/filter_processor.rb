@@ -262,20 +262,23 @@ module Infotable
     end
 
     # Select filter: one value (params[:value]) or several (array, or params[:value] as array).
+    # op "not_in" keeps the rows whose value is none of them, rows without a value included.
     # Values are cast to the column type; values the type cannot hold never match.
     def apply_select_filter(column, params)
       raw = params.is_a?(Hash) ? (params[:value] || params["value"]) : params
       values = Array(raw).flatten.reject { |v| v.is_a?(Hash) || v.blank? }.map { |v| v.to_s.delete("\u0000") }.reject(&:blank?)
       return query if values.empty?
 
+      exclude = params.is_a?(Hash) && scalar(params[:op]) == "not_in"
       typed = values.map { |v| cast_select_value(column, v) }.reject(&:nil?)
-      return query.none if typed.empty?
+      return exclude ? query : query.none if typed.empty?
 
       ref = qualified_column_ref(column)
       # Custom SQL of unknown type (declared :string but e.g. comments.author_id): compare as text
       ref = "CAST(#{ref} AS text)" if (column[:sql].present? || column[:virtual]) && DECLARED_TYPES[column[:type]].nil?
 
-      query.public_send(having?(column) ? :having : :where, "#{ref} IN (?)", typed)
+      condition = exclude ? "(#{ref} NOT IN (?) OR #{ref} IS NULL)" : "#{ref} IN (?)"
+      query.public_send(having?(column) ? :having : :where, condition, typed)
     end
 
     INTEGER_RANGE = (-(2**63)..(2**63 - 1))
