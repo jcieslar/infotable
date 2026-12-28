@@ -16,6 +16,23 @@ class ExportLimitsTest < ActionDispatch::IntegrationTest
     assert_equal "More than 2 rows match. Narrow the search or filters to export them.", response.body
   end
 
+  test "every format is refused, XLSX too" do
+    get "/infotable/tables/export_formats_table/export.xlsx", params: { search: "o" }
+    assert_response :success
+
+    Infotable.configuration.max_export_rows = 1
+    get "/infotable/tables/export_formats_table/export.xlsx", params: { search: "o" }
+    assert_response :unprocessable_entity
+  end
+
+  test "a file never holds more rows than its limit, even when rows were added after the count" do
+    columns = ExportFormatsTable.columns_for_export(%w[name])
+    body = Infotable::Export.body(Infotable::Export::FORMATS[:json], table: ExportFormatsTable, columns: columns, query: User.order(:name), limit: 2)
+
+    assert_equal [ "Alice Smith", "Bob_100%" ], JSON.parse(body.to_a.join).map { _1["name"] }
+    assert_equal 3, User.count, "the connection is usable after a cut cursor"
+  end
+
   test "up to max_export_rows the export has every row" do
     get "/infotable/tables/limited_export_table/export.json", params: { search: "o" }
 

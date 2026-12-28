@@ -67,7 +67,7 @@ module Infotable
     end
 
     # Rows `query` matches, counted up to `up_to` (nil: all), so "more than N?" reads at most N + 1 rows
-    def count(query = relation, up_to: nil)
+    def count(query, up_to: nil)
       count_rows(up_to ? query.limit(up_to) : query)
     end
 
