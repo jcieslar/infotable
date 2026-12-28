@@ -45,4 +45,9 @@ class I18nTest < ActionDispatch::IntegrationTest
       assert_equal "No", Infotable::Formatters::BooleanFormatter.new(view).format(false, nil, style: :text)
     end
   end
+
+  test "the app's config/locales override the gem's texts" do
+    assert_equal "Click to sort (dummy app override)", I18n.t("infotable.table.sort_hint", locale: :en)
+    assert_equal "Export CSV", I18n.t("infotable.table.buttons.export_csv", locale: :en)
+  end
 end
