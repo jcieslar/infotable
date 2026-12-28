@@ -111,8 +111,26 @@ pl:
       clear: "Wyczyść zaznaczenie"
       select_all: "Zaznacz wszystkie wiersze"
       select_all_matching: "Zaznacz wszystkie pasujące (%{count})"
-      truncated: "Zaznaczono tylko pierwsze %{max} wierszy"
       select_row: "Zaznacz wiersz"
+      applies_to: "%{count} z %{total}"
+      applies_to_none: "Nie dotyczy żadnego z zaznaczonych wierszy"
+      send_first: "Można wysłać tylko pierwsze %{max} z %{count} zaznaczonych wierszy. Wysłać je?"
+      cancel: "Anuluj"
+      dismiss: "Zamknij"
+      done:
+        one: "%{label}: %{count} wiersz"
+        few: "%{label}: %{count} wiersze"
+        many: "%{label}: %{count} wierszy"
+        other: "%{label}: %{count} wiersza"
+      skipped:
+        one: "Pominięto %{count} zaznaczony wiersz: akcja go nie dotyczy."
+        few: "Pominięto %{count} zaznaczone wiersze: akcja ich nie dotyczy."
+        many: "Pominięto %{count} zaznaczonych wierszy: akcja ich nie dotyczy."
+        other: "Pominięto %{count} zaznaczonego wiersza: akcja ich nie dotyczy."
+      none: "%{label}: akcja nie dotyczy żadnego z zaznaczonych wierszy."
+      failed: "Nie udało się wykonać akcji. Spróbuj ponownie."
+      field_blank: "%{field}: pole wymagane"
+      field_inclusion: "%{field}: wybierz jedną z opcji"
 
     editing:
       hint: "Naciśnij Enter lub F2, aby edytować, Escape, aby anulować"
