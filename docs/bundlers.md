@@ -1,94 +1,52 @@
-# Multi-Bundler Support
+# Bundler support
 
-InfoTable now supports **all major JavaScript bundlers** used in Rails applications.
+InfoTable's Stimulus controllers are plain ES modules in the gem's `app/assets/javascripts/infotable/`, so any JavaScript setup can load them: importmap (the Rails default), esbuild, webpack, Vite or another bundler. This page says how the installer picks your setup and how to register the controllers by hand. [Installing InfoTable](installation.md#javascript-setup) shows what the installer writes.
 
-## Supported Bundlers
+## How the installer picks the setup
 
-✅ **Importmap** (Rails 8 default)
-✅ **esbuild**
-✅ **webpack**
-✅ **vite**
-✅ Any other ES6 module bundler
+`bin/rails generate infotable:install` takes the first of these that matches:
 
-## How It Works
+| Check | Setup |
+|-------|-------|
+| `config/importmap.rb` exists | importmap |
+| `esbuild.config.js` exists, or `package.json` lists `esbuild` | esbuild |
+| `vite.config.ts` exists, or `package.json` lists `vite` | Vite |
+| `webpack.config.js` exists, or `package.json` lists `webpack` | webpack |
 
-### 1. Modular JavaScript Architecture
+With none of them, it prints a warning and registers nothing: register the controllers by hand.
 
-The Stimulus controllers are exported as ES6 modules:
+- **Importmap.** The engine pins its modules itself (`infotable`, `controllers/infotable/*` and `sortablejs`), and Rails' default `eagerLoadControllersFrom("controllers", application)` registers the controllers. The installer changes no JavaScript.
+- **esbuild, webpack and Vite.** The installer checks `package.json` for `@hotwired/stimulus` and `sortablejs`, then appends imports and `application.register(...)` calls to `app/javascript/controllers/index.js` (or `app/javascript/application.js`). The three bundlers get the same lines.
 
-```javascript
-// app/assets/javascripts/infotable/index.js
-import TableController from "./controllers/table_controller"
+## The JavaScript package
 
-// Export for manual registration
-export { TableController }
-
-// Auto-register helper
-export function registerInfotableControllers(application) {
-  application.register("infotable--table", TableController)
-}
-```
-
-### 2. Package.json for NPM Ecosystem
-
-Added `package.json` so bundlers can resolve the package:
+The gem's root holds a `package.json` for the `infotable` package:
 
 ```json
 {
   "name": "infotable",
   "main": "app/assets/javascripts/infotable/index.js",
-  "module": "app/assets/javascripts/infotable/index.js",
   "exports": {
     ".": "./app/assets/javascripts/infotable/index.js",
     "./controllers/*": "./app/assets/javascripts/infotable/controllers/*.js"
+  },
+  "peerDependencies": {
+    "@hotwired/stimulus": "^3.0.0",
+    "@hotwired/turbo-rails": "^8.0.0",
+    "sortablejs": "^1.15.0"
   }
 }
 ```
 
-### 3. Smart Installation Generator
+Its entry point, `app/assets/javascripts/infotable/index.js`, exports the five controllers (`TableController`, `DrawerController`, `EditorController`, `KeyboardController` and `ThemeSwitcherController`) and `registerInfotableControllers(application)`, which registers all of them under their `infotable--*` names.
 
-The `rails generate infotable:install` command:
+## Register the controllers by hand
 
-1. **Detects your bundler** by checking for:
-   - `config/importmap.rb` → Importmap
-   - `esbuild.config.js` or package.json → esbuild
-   - `webpack.config.js` → webpack
-   - `vite.config.ts` → vite
-
-2. **Configures automatically**:
-   - For importmap: Uses engine's importmap pins
-   - For bundlers: Adds import statements to `app/javascript/application.js`
-   - For Tailwind: Updates config to scan InfoTable views
-
-3. **Creates necessary files**:
-   - `app/infotable/` directory
-   - `config/initializers/infotable.rb`
-   - Mounts routes
-
-## Usage Examples
-
-### Importmap (Automatic)
-
-```ruby
-# No JavaScript setup needed!
-# Engine automatically provides importmap pins
-```
-
-### esbuild
+Use this when the installer could not tell your setup, or when you register controllers yourself. Your bundler must resolve `infotable` to the gem's directory (`bundle show infotable` prints it).
 
 ```javascript
 // app/javascript/application.js
-import { Application } from "@hotwired/stimulus"
-import { TableController } from "infotable"
-
-const application = Application.start()
-application.register("infotable--table", TableController)
-```
-
-### Webpack/Vite
-
-```javascript
-// app/javascript/application.js
+import "@hotwired/turbo-rails"
 import { Application } from "@hotwired/stimulus"
 import { registerInfotableControllers } from "infotable"
 
@@ -96,90 +54,23 @@ const application = Application.start()
 registerInfotableControllers(application)
 ```
 
-## Tailwind CSS Integration
+The names matter: the gem's views call `infotable--table`, `infotable--drawer`, `infotable--editor`, `infotable--keyboard` and `infotable--theme-switcher`. To register one controller under its name:
 
-The Tailwind setup does not depend on the JavaScript bundler: your Tailwind v4 entry file imports `../builds/tailwind/infotable`, which `tailwindcss-rails` (4.3+) or `bin/rails infotable:tailwind_sources` (Tailwind from npm) writes. See [Tailwind CSS](tailwind.md).
+```javascript
+import { TableController } from "infotable"
 
-## Testing Different Bundlers
+application.register("infotable--table", TableController)
+```
 
-To test InfoTable with a specific bundler:
+## Tailwind CSS
+
+The Tailwind setup does not depend on the JavaScript setup: your Tailwind v4 entry file imports `../builds/tailwind/infotable`, which `tailwindcss-rails` (4.3+) or `bin/rails infotable:tailwind_sources` (Tailwind from npm) writes. See [Tailwind CSS](tailwind.md).
+
+## Try a setup
 
 ```bash
-# Create a new Rails app with specific bundler
-rails new myapp --javascript=esbuild  # or webpack, vite
+rails new myapp --javascript=esbuild --css=tailwind   # or --javascript=webpack; Vite comes from the vite_rails gem
 cd myapp
-
-# Add infotable
 bundle add infotable
-
-# Run installer (detects esbuild automatically)
-rails generate infotable:install
-
-# Create a table and test!
+bin/rails generate infotable:install
 ```
-
-## Benefits of Multi-Bundler Support
-
-1. **Works anywhere** - Use in any Rails 8+ app regardless of setup
-2. **No lock-in** - Switch bundlers without changing InfoTable code
-3. **Future-proof** - Works with new bundlers as they emerge
-4. **Standard approach** - Uses ES6 modules, works like any npm package
-
-## Technical Implementation
-
-### Engine Configuration
-
-```ruby
-# lib/infotable/engine.rb
-initializer "infotable.assets" do |app|
-  # Make assets available to all bundlers
-  app.config.assets.paths << root.join("app/assets/stylesheets")
-  app.config.assets.paths << root.join("app/assets/javascripts")
-end
-
-# Optional importmap support
-initializer "infotable.importmap", before: "importmap" do |app|
-  if app.config.respond_to?(:importmap)
-    app.config.importmap.paths << root.join("config/importmap.rb")
-  end
-end
-```
-
-### Bundler Detection Logic
-
-```ruby
-def detect_js_bundler
-  if File.exist?("config/importmap.rb")
-    :importmap
-  elsif File.exist?("esbuild.config.js") || package_json_has?("esbuild")
-    :esbuild
-  elsif File.exist?("vite.config.ts") || package_json_has?("vite")
-    :vite
-  elsif File.exist?("webpack.config.js")
-    :webpack
-  end
-end
-```
-
-## Files Added for Bundler Support
-
-```
-infotable/
-├── package.json                          # NPM package definition
-├── lib/generators/infotable/install/    # Installation generator
-│   ├── install_generator.rb            # Bundler detection & setup
-│   └── templates/
-│       └── initializer.rb               # Config template
-├── docs/installation.md                  # Detailed setup guide
-└── BUNDLER_SUPPORT.md                   # This file
-```
-
-## Next Steps
-
-This bundler support is complete and tested. InfoTable can now be installed in any Rails 8+ application regardless of the JavaScript bundler being used.
-
-The approach is:
-- ✅ **Flexible** - Works with any bundler
-- ✅ **Automatic** - Installer detects and configures
-- ✅ **Standard** - Uses ES6 modules
-- ✅ **Future-proof** - Will work with new bundlers
