@@ -18,6 +18,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
+- 🧩 **Rows** - Cells from your own partials, expandable rows with a lazy detail, rows that follow your broadcasts; see [Cells from partials](#cells-from-partials), [Expandable rows](#expandable-rows) and [Live updates](#live-updates)
 - 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
@@ -180,6 +181,7 @@ rails generate infotable:table Admin::Order --only=id number status   # or --ski
 rails generate infotable:table Order --per-page=50 --sort=placed_at:desc --toolbar=rail --checkbox \
   --authorize="controller.current_user&.admin?"   # also --row-click --infinite-scroll --countless
 rails generate infotable:table Order --editable=status notes --edit-mode=both   # editable columns, see Editing
+rails generate infotable:table Order --partial=status:orders/status --row-detail="main_app.order_path(record)" --live-updates
 ```
 
 It writes `app/infotable/users_table.rb` with a column per attribute (types and filters inferred, enums become select filters, passwords/tokens and foreign keys are left out, `belongs_to` associations come as commented hints).
@@ -341,6 +343,7 @@ column :products_count,
 | `filter_multi_select` | Boolean | `false` | Let a `:select` filter take several values |
 | `editable` | Boolean/Hash | `nil` | Users can edit the column: `true`, or `{ as:, options:, attribute:, required:, input: }` (see [Editing](#editing)) |
 | `aggregate` | Symbol | `nil` | Footer total over every matching row: `:sum`, `:avg`, `:min`, `:max` or `:count` (see [Footer totals](#footer-totals)) |
+| `partial` | String | `nil` | Your partial renders the cell, with `record`, `value` and `column` locals; not with `formatter:` (see [Cells from partials](#cells-from-partials)) |
 
 #### Column Types
 
@@ -521,7 +524,7 @@ row_link "/users/show"
 Features:
 - Click row to navigate
 - Cmd/Ctrl+Click to open in new tab
-- Ignores clicks on buttons, links, and inputs
+- Ignores clicks on buttons, links, and inputs (the [row_detail](#expandable-rows) toggle too)
 
 #### Row click, classes and data attributes
 
@@ -677,8 +680,9 @@ Tailwind only generates classes it finds in your sources, so write them out in f
 | `editable_cell`, `cell_editor`, `editor_error` | An editable cell (hover, focus ring), the field that replaces its content while editing (its negative margins line the text up with the cell's), the error under it |
 | `row_edit_button` | The pencil button at the start of a row (`edit_mode :modal` / `:both`) |
 | `dialog`, `dialog_title`, `form_label`, `form_input`, `button_primary` | The edit dialog, its title, labels, inputs and the Save button (Cancel uses `button`) |
+| `detail_toggle`, `detail_row`, `detail_cell` | The [row_detail](#expandable-rows) chevron at the start of a row (`aria-expanded:` classes style it open), the detail row below and its one cell |
 
-Layout classes (sticky header, widths, flex) stay in the views. `row_class` backgrounds win over the comfortable theme's stripes (the stripe selector has no specificity), but pinned cells keep the theme's `pinned_cell` background.
+Layout classes (sticky header, widths, flex) stay in the views. `row_class` backgrounds win over the comfortable theme's stripes (the stripe selector has no specificity), but pinned cells keep the theme's `pinned_cell` background. The stripes count table rows only (`:nth-child(even of .infotable-row)`), so an open detail row does not shift them.
 
 ---
 
@@ -880,6 +884,26 @@ column :status,
     options: { colors: { "active" => "green" } }
   }
 ```
+
+### Cells from partials
+
+When a cell needs real markup (an avatar with a name, a status with an icon, a few buttons), render it with a partial of your app:
+
+```ruby
+column :status, partial: "orders/status"
+```
+
+```erb
+<%# app/views/orders/_status.html.erb %>
+<span class="<%= value == "late" ? "text-red-700" : "text-gray-700" %>"><%= value.humanize %></span>
+<%= link_to "Track", order_tracking_path(record) if record.shipped? %>
+```
+
+- Locals: `record` (the row's record), `value` (the raw cell value: the attribute, or what `value:` returns, `nil` included) and `column` (the column's definition, e.g. `column[:name]`).
+- The partial renders every cell of the column: on pages, rows added by infinite scroll, a row re-rendered after an [edit](#editing) or a [live update](#live-updates). It runs in the engine's view, so your app's route helpers need `main_app.` (`main_app.order_tracking_path(record)`); your app's helpers are there when `parent_controller` is your `ApplicationController` (the installer sets it).
+- The CSV export and [footer totals](#footer-totals) use the raw value, not the partial.
+- `partial:` and `formatter:` cannot be combined; the table definition raises `ArgumentError`.
+- A partial per cell costs a template render each: fine for a page of rows, keep it simple on tables with hundreds of rows per page.
 
 ---
 
@@ -1090,9 +1114,9 @@ Every table can be used from the keyboard. Tab reaches one row (the rest are ski
 
 | Key | On a row | On an editable cell |
 |-----|----------|---------------------|
-| Up / Down | Previous / next row | Same column in the previous / next row |
+| Up / Down | Previous / next row (past open detail rows) | Same column in the previous / next row |
 | Home / End, PageUp / PageDown | First / last row, a screenful up / down | |
-| Right / Left | Into the row's first editable cell | Next / previous editable cell (Left from the first goes back to the row) |
+| Right / Left | Right opens the row's [detail](#expandable-rows), then goes into its first editable cell; Left closes the detail | Next / previous editable cell (Left from the first goes back to the row) |
 | Enter | Follows the `row_link`, or fires `infotable:row-click` (`row_click`); Ctrl/Cmd+Enter opens the link in a new tab | Edits the cell (F2 too, see [Editing](#editing)) |
 | Space | Ticks the row's checkbox | |
 | Escape | Leaves the table | Back to the row |
@@ -1183,6 +1207,74 @@ These checks guard the form, not your data: keep the model's own validations (`i
 The forms carry Rails' CSRF token, so the host app's forgery protection applies. Without `authorize_edit` every user who passes `authorize` can edit every row they can see.
 
 Styling: the `editable_cell`, `cell_editor`, `editor_error`, `row_edit_button`, `dialog`, `dialog_title`, `form_label`, `form_input` and `button_primary` [theme slots](#slots). Texts are under `infotable.editing` in the locale files. The `infotable--editor` Stimulus controller must be registered (the installer does it; see [Installation](#installation) for manual setups).
+
+---
+
+## Expandable rows
+
+`row_detail` puts a chevron at the start of each row. It opens a full-width row below, which loads the record's detail URL into a lazy `<turbo-frame>`:
+
+```ruby
+class OrdersTable < Infotable::Base
+  query { Order.where(account: Current.account) }
+  row_detail { |order| main_app.order_details_path(order) }   # or row_detail ->(order) { "/orders/#{order.id}/details" }
+end
+```
+
+```ruby
+# config/routes.rb
+resources :orders do
+  get :details, on: :member
+end
+
+# app/controllers/orders_controller.rb
+def details
+  @order = Current.account.orders.find(params[:id])   # the detail is your page: authorize it as one
+end
+```
+
+```erb
+<%# app/views/orders/details.html.erb: a frame request renders without your layout %>
+<dl>...</dl>
+<%= render @order.line_items %>
+```
+
+- The block gets the record and runs in the engine's view: use `main_app.` for your routes. A row whose block returns `nil` has no chevron.
+- The detail is your own action and view. Turbo renders frame requests without your layout; the response's body goes into the row (a `<turbo-frame>` with the id Turbo sends in the `Turbo-Frame` header works too). An error status shows "The details could not be loaded." Links in the detail navigate the whole page (the frame has `target="_top"`).
+- The frame loads when the row first opens; closing hides the row and keeps its content for the next open. Paging, sorting or filtering closes every detail.
+- The detail row spans the visible columns and follows the user's column changes. A row re-rendered by an [edit](#editing) or a [live update](#live-updates) keeps its detail open; a row that goes away takes its detail with it. The chevron is a button, so a `row_link` does not fire, and "select all" counts rows, not details.
+- Keyboard: Right on a focused row opens its detail (Right again goes into its editable cells), Left closes it, Up/Down skip detail rows. The chevron has `aria-expanded` and `aria-controls` and the label "Row details" (`infotable.row_detail` in the locale files).
+- Styling: the `detail_toggle`, `detail_row` and `detail_cell` [theme slots](#slots). The table controller does the work: there is no new Stimulus controller to register.
+
+## Live updates
+
+`live_updates` keeps open pages in step with changes your app makes elsewhere (another user's edit, a background job). The page subscribes to the table's stream; your app broadcasts after a change:
+
+```ruby
+class OrdersTable < Infotable::Base
+  query { |controller| Order.where(account: controller.current_account) }
+  live_updates { |controller| controller.current_account }   # one stream per account; plain `live_updates`: one for the table
+end
+
+class Order < ApplicationRecord
+  after_update_commit  { Infotable.broadcast_row_update(OrdersTable, self, to: account) }
+  after_destroy_commit { Infotable.broadcast_row_remove(OrdersTable, self, to: account) }
+  after_create_commit  { Infotable.broadcast_refresh(OrdersTable, to: account) }
+end
+```
+
+| Call | What open pages do |
+|------|--------------------|
+| `Infotable.broadcast_row_update(TableClass, record, to: nil)` | A page that shows the row reads it again and replaces it; a page without it does nothing |
+| `Infotable.broadcast_row_remove(TableClass, record, to: nil)` | The row (and its open detail) goes away |
+| `Infotable.broadcast_refresh(TableClass, to: nil)` | The rows load again, with the user's search, filters, sort and page: for new records, whose place depends on each user's sort and filters |
+
+- `to:` is what the `live_updates` block returns for the pages that should hear it (an account, a project, `[account, :admins]`). The table may be a class or a name (`:orders_table`).
+- **Authorization.** The stream name is signed per table (and per `to:`), so a page can only subscribe to what the server rendered for it, and the `live_updates` block decides that: a page whose block returns `nil`, or whose `authorize` refuses, gets no stream. A broadcast carries no row data, only which row changed (its dom id and id). Each page reads the row again from `GET /infotable/tables/:table/rows/:id` with its own session, so `authorize`, the table's `query` (a row outside it is removed from that page), `authorize_edit` and the user's theme apply per user. A broadcast cannot show anyone a row the table would not show them; partition the streams anyway, so pages of other accounts do not even hear which ids changed.
+- **Why the row is not rendered into the broadcast.** A row rendered once for every subscriber would skip the per-user parts above, and could not know each user's theme or edit rights. The cost is one small request per page that shows the row (only those pages); `broadcast_refresh` costs a page load per subscribed page, so prefer row updates.
+- A replaced row gets the user's column order, visibility, widths and pins, keeps its checkbox and its open detail, and fires `infotable:row-updated`. A row with an open inline editor is left alone (its save re-renders it); a refresh waits until the editor closes. Refreshes that arrive together reload once. Footer totals are not reloaded by a row update; broadcast a refresh when they matter.
+- Broadcast from `after_commit` callbacks or after the transaction: a broadcast inside it makes pages read the row before the change is visible.
+- Needs Action Cable (on in a default Rails app) and `@hotwired/turbo-rails` in your JavaScript (it provides `<turbo-cable-stream-source>`). Nothing new to register: the table controller handles the signals.
 
 ---
 
