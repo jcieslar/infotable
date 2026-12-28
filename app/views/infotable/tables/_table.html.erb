@@ -41,11 +41,15 @@
 <% editing = table_class.inline_editing? || table_class.modal_editing? %>
 <% wrapper_data = editing ? infotable_editor_attributes(table_name, table_class, theme)[:data] : {} %>
 <% wrapper_data[:action] = [ wrapper_data[:action], "keydown->infotable--keyboard#keydown focusin->infotable--keyboard#focusin infotable:row-updated->infotable--keyboard#reset" ].compact.join(" ") %>
+<%# live_updates: the page hears the table's stream; broadcasts reach the wrapper (data-infotable-live) %>
+<% live_stream = table_class.live_stream(controller) %>
+<% wrapper_data.merge!(infotable_live: table_class.name, infotable__table_row_url_value: infotable_row_url_template(table_name)) if live_stream %>
 <% if switcher_themes.any? %>
   <% wrapper_data.merge!(infotable__theme_switcher_name_value: table_name, infotable__theme_switcher_current_value: theme_name,
                          infotable__theme_switcher_slots_value: [ theme_name, *switcher_themes ].uniq.to_h { [ _1, infotable_theme(table_class, _1).classes.slice(*Infotable::Themes::CHROME_SLOTS) ] }.to_json) %>
 <% end %>
 <div class="w-full relative overflow-hidden scheme-light" data-controller="infotable--table infotable--drawer<%= " infotable--editor" if editing %> infotable--keyboard<%= " infotable--theme-switcher" if switcher_themes.any? %>" <%= tag.attributes(data: wrapper_data) %> data-infotable--table-name-value="<%= table_name %>" data-infotable--table-url-state-value="<%= table_class.url_state? %>" data-infotable--table-resizable-value="<%= table_class.resizable_columns? %>" data-resize-label="<%= t('infotable.table.resize_column') %>"<% if table_class.checkbox_enabled? %> data-infotable--table-ids-url-value="<%= Infotable::Engine.routes.url_helpers.table_ids_path(table_name: table_name) %>"<% end %>>
+  <%= turbo_stream_from(*live_stream) if live_stream %>
   <div class="<%= theme[:container] %> relative<%= " flex" if rail %>" style="overflow: hidden;" data-infotable-slot="container">
    <div class="<%= rail ? "flex-1 min-w-0" : "w-full" %>">
     <%# Header section with controls (hidden with `toolbar :rail`) %>

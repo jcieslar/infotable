@@ -23,3 +23,20 @@ end
 
 class InheritedDetailRowsTable < DetailRowsTable
 end
+
+# live_updates: archived users are outside the query, "Locked Inc" users fail authorize_edit
+class LiveRowsTable < Infotable::Base
+  query { User.where.not(status: "archived") }
+  live_updates
+  authorize_edit { |_controller, user| user.company != "Locked Inc" }
+  column :name, editable: true
+  column :company
+end
+
+# One stream per account (the block), and only for pages the table's authorize lets in
+class AccountLiveTable < Infotable::Base
+  query { User.all }
+  authorize { |controller| controller.params[:let_me_in] != "0" }
+  live_updates { |controller| controller.params[:account].presence }
+  column :name
+end

@@ -229,6 +229,11 @@ module Infotable
       Infotable::Engine.routes.url_helpers.edit_table_row_path(table_name: table_name, id: "__ID__")
     end
 
+    # The URL of one row (rows#show), with __ID__ where the table controller puts the row's id
+    def infotable_row_url_template(table_name)
+      Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: "__ID__")
+    end
+
     def infotable_row_path(table_name, record)
       Infotable::Engine.routes.url_helpers.table_row_path(table_name: table_name, id: record.id, theme: @infotable_theme_name)
     end

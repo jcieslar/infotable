@@ -15,6 +15,7 @@ module Infotable
   autoload :Base, "infotable/base"
   autoload :Batches, "infotable/batches"
   autoload :FilterProcessor, "infotable/filter_processor"
+  autoload :LiveUpdates, "infotable/live_updates"
   autoload :BatchActions, "infotable/batch_actions"
   autoload :Editor, "infotable/editor"
   autoload :SearchProcessor, "infotable/search_processor"
@@ -57,6 +58,12 @@ module Infotable
       }.freeze
     end
   end
+
+  # Live updates of a table with `live_updates`, e.g. from a model's after_commit (see Infotable::LiveUpdates).
+  # `to:` is what the table's `live_updates` block returns for the pages that should hear it.
+  def self.broadcast_row_update(table, record, to: nil) = LiveUpdates.broadcast(table, :update, record, to: to)
+  def self.broadcast_row_remove(table, record, to: nil) = LiveUpdates.broadcast(table, :remove, record, to: to)
+  def self.broadcast_refresh(table, to: nil) = LiveUpdates.broadcast(table, :refresh, nil, to: to)
 
   # Returns the root path of the InfoTable gem
   def self.root

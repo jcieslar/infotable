@@ -1,5 +1,6 @@
-# The /rows page: a cell from the app's partial (status) and expandable rows (the chevron, or Right
-# and Left on a focused row, opens /users/:id/details below the row).
+# The /rows page: a cell from the app's partial (status), expandable rows (the chevron, or Right and
+# Left on a focused row, opens /users/:id/details below the row) and live updates (rows change when
+# the app calls Infotable.broadcast_row_update and friends).
 class DetailedUsersTable < Infotable::Base
   query { User.all }
 
@@ -11,6 +12,7 @@ class DetailedUsersTable < Infotable::Base
   column :company, label: "Company", visible: false
 
   row_detail { |user| main_app.details_user_path(user) }
+  live_updates
   checkbox_column
   row_link ->(user) { "#user-#{user.id}" } # the chevron does not follow it
   per_page 10

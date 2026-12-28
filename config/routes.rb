@@ -9,4 +9,6 @@ Infotable::Engine.routes.draw do
   # Editing of `editable:` columns (?column=name: one cell inline, without it the modal form)
   get "tables/:table_name/rows/:id/edit", to: "rows#edit", as: :edit_table_row
   patch "tables/:table_name/rows/:id", to: "rows#update", as: :table_row
+  # One row as the table renders it, for live updates (a row outside the table's query is a 404)
+  get "tables/:table_name/rows/:id", to: "rows#show"
 end

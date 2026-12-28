@@ -17,10 +17,11 @@ export default class extends Controller {
     name: String,
     urlState: Boolean,
     resizable: { type: Boolean, default: true },
-    idsUrl: String
+    idsUrl: String,
+    rowUrl: String
   }
 
-  static targets = ["filterCount", "exportButton", "exportButtonText", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote"]
+  static targets = ["filterCount", "exportButton", "exportButtonText", "selectAll", "rowCheckbox", "batchBar", "batchCount", "selectAllMatching", "batchNote", "live"]
 
   // Target callbacks (rowCheckboxTargetConnected) can fire before connect(), so state lives here
   initialize() {
@@ -91,6 +92,7 @@ export default class extends Controller {
     window.removeEventListener("resize", this.boundFitHeight)
     cancelAnimationFrame(this.fitFrame)
     clearTimeout(this.searchTimeout)
+    clearTimeout(this.liveRefreshTimer)
   }
 
   // Cap the rows area (`[data-fill-height]`) so that it, plus whatever follows it in the frame
@@ -226,6 +228,82 @@ export default class extends Controller {
   // The table's own row with this dom id (another table on the page may show the same record)
   ownRow(id) {
     return this.columnTable()?.tBodies[0]?.querySelector(`:scope > tr.infotable-row[id="${CSS.escape(id)}"]`) || null
+  }
+
+  // ---- Live updates (live_updates) ---------------------------------------------
+  // A broadcast appends a signal to the table's wrapper (Infotable::LiveUpdates): which row changed,
+  // never its data. The row is read again through the engine, with this user's authorize, query
+  // and theme.
+
+  liveTargetConnected(signal) {
+    const { liveAction, liveRow, liveId } = signal.dataset
+    signal.remove()
+
+    if (liveAction === "update") this.refreshRow(liveRow, liveId)
+    else if (liveAction === "remove") this.removeRow(liveRow)
+    else if (liveAction === "refresh") this.refreshRows()
+  }
+
+  // A row on this page re-rendered (rows#show); one the table's query no longer has (404) goes away.
+  // A row with an open editor is left alone: its save re-renders it.
+  async refreshRow(domId, id) {
+    if (!this.ownRow(domId) || !this.rowUrlValue) return
+
+    const url = new URL(this.rowUrlValue.replace("__ID__", encodeURIComponent(id)), window.location.href)
+    const frame = document.getElementById(`${this.nameValue}_content`)
+    const theme = frame?.src && new URL(frame.src, window.location.href).searchParams.get("theme")
+    if (theme) url.searchParams.set("theme", theme)
+
+    let response
+    try {
+      response = await fetch(url, { headers: { Accept: "text/html" }, credentials: "same-origin" })
+    } catch (error) {
+      return console.warn("Could not reload a live row", error)
+    }
+    if (response.status === 404) return this.removeRow(domId)
+
+    const template = document.createElement("template")
+    template.innerHTML = response.ok ? await response.text() : ""
+    const fresh = template.content.querySelector("tr")
+    const row = this.ownRow(domId)
+    if (!fresh || !row || row.querySelector("[data-editing]")) return
+
+    const focused = row.contains(document.activeElement)
+    row.replaceWith(fresh)
+    this.layOutAddedRows() // the user's column layout, and the row's open detail, before anyone sees it
+    fresh.dispatchEvent(new CustomEvent("infotable:row-updated", { bubbles: true, detail: { id: fresh.id, recordId: id, table: this.nameValue } }))
+    if (focused) fresh.focus({ preventScroll: true })
+  }
+
+  removeRow(domId) {
+    const row = this.ownRow(domId)
+    if (!row) return
+
+    const neighbour = this.siblingRow(row, true) || this.siblingRow(row, false)
+    const focused = row.contains(document.activeElement)
+    const keyboard = this.application.getControllerForElementAndIdentifier(this.element, "infotable--keyboard")
+    const current = keyboard?.current === row
+
+    row.remove()
+    this.layOutAddedRows()
+    if (neighbour?.isConnected && (focused || current)) focused ? keyboard?.focus(neighbour) : keyboard?.makeCurrent(neighbour)
+  }
+
+  // The next (or previous) row of the table, past detail rows
+  siblingRow(row, forward) {
+    let next = forward ? row.nextElementSibling : row.previousElementSibling
+    while (next && !next.classList.contains("infotable-row")) next = forward ? next.nextElementSibling : next.previousElementSibling
+    return next
+  }
+
+  // broadcast_refresh: the rows load again with the user's search, filters, sort and page. Signals
+  // close together reload once; an open editor holds the reload until it closes.
+  refreshRows() {
+    clearTimeout(this.liveRefreshTimer)
+    this.liveRefreshTimer = setTimeout(() => {
+      if (this.element.querySelector("[data-editing], dialog[open]")) return this.refreshRows()
+      this.refresh()
+    }, 300)
   }
 
   applyColumnLayout(rows) {

@@ -84,7 +84,7 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
-        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting @row_detail_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
+        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting @row_detail_setting @live_updates_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
@@ -508,6 +508,30 @@ module Infotable
       # The detail URL of a record; the block runs in `view` when one is given
       def row_detail_url(record, view = nil)
         view ? view.instance_exec(record, &@row_detail_setting) : @row_detail_setting.call(record)
+      end
+
+      # Rows follow changes the app broadcasts (Infotable.broadcast_row_update, broadcast_row_remove,
+      # broadcast_refresh) on every page that shows the table. The page subscribes to a signed stream
+      # of this table; the block (it gets the controller) splits it, e.g. one per account, and nil
+      # keeps that page off the stream. See Infotable::LiveUpdates.
+      # @example
+      #   live_updates
+      #   live_updates { |controller| controller.current_account }
+      def live_updates(enabled = true, &block)
+        @live_updates_setting = enabled ? (block || true) : nil
+      end
+
+      def live_updates?
+        @live_updates_setting ? true : false
+      end
+
+      # What a page subscribes to: nil without live updates, when `authorize` refuses or the block returns nil
+      def live_stream(controller)
+        return unless live_updates? && authorized?(controller)
+        return Infotable::LiveUpdates.streamables(self) unless @live_updates_setting.respond_to?(:call)
+
+        to = @live_updates_setting.call(controller)
+        Infotable::LiveUpdates.streamables(self, to) if to
       end
 
       # Set row size (padding and text size); replaces those slots of the table's theme
