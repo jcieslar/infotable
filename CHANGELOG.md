@@ -43,6 +43,7 @@
 - The README's "Table with Custom Formatters" example built HTML with `"<code>#{value}</code>".html_safe`, so it rendered values unescaped (XSS). It now uses `tag.code(value, class: "font-mono")`, which escapes the value.
 
 ### Upgrade notes
+[docs/upgrading.md](docs/upgrading.md) has these steps with before and after code.
 - Batch actions: an endpoint that reads `params[:ids]` keeps working. Code that reads `batch_action_list` entries as Hashes (`action[:name]`) must use `action.name`, and a listener of `infotable:selection-changed` must handle `all: true` with an empty `ids` (every matching row selected).
 - Views or JavaScript overridden from the gem: the export action is `infotable--table#export` (was `exportCsv`) and export links have no `download` attribute.
 - XLSX export needs `gem "caxlsx"` in the host app; CSV and JSON need nothing.

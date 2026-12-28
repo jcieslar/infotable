@@ -1819,11 +1819,14 @@ end
 
 ## Documentation
 
-- [Installation Guide](docs/installation.md) - Detailed setup for all bundlers
-- [Tailwind setup](docs/tailwind.md)
-- [Bundler support](docs/bundlers.md)
-- [Virtual columns](docs/virtual_columns.md)
-- [i18n Guide](docs/i18n.md)
+- [Installing InfoTable](docs/installation.md): the installer, JavaScript setup per bundler, optional gems
+- [Upgrading](docs/upgrading.md): what to change between versions, 1.8 to 1.9 included
+- [Tailwind CSS](docs/tailwind.md): how your Tailwind build picks up the gem's classes
+- [Bundler support](docs/bundlers.md): how the installer picks your JavaScript setup, registering the controllers by hand
+- [Batch actions](docs/batch_actions.md): `handler:` or `url:`, writing an endpoint, what is checked where
+- [Live updates](docs/live_updates.md): Action Cable setup, broadcasting, the security model
+- [Virtual columns](docs/virtual_columns.md): aggregates and computed columns
+- [Translating InfoTable](docs/i18n.md): locales, the translation keys, adding a language
 - [Changelog](CHANGELOG.md)
 
 ---
