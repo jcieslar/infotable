@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.9.2
 
 ### Fixed
 - The select-all checkbox in the header lines up with the row checkboxes. The header cells of the checkbox, row-detail and edit columns were centred (the browser default for `th`) while the row cells are left-aligned, so the header checkbox drifted right whenever the column was wider than the checkbox, e.g. next to the row-detail chevron.

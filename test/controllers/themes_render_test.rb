@@ -40,7 +40,7 @@ class ThemesRenderTest < ActionDispatch::IntegrationTest
                  classes(doc.at_css("th[data-column-name=name]"))
     assert_equal tokens("infotable-row group relative border-t border-gray-100 first:border-t-0 hover:bg-gray-50 transition-colors duration-150"),
                  classes(doc.at_css("tbody tr"))
-    assert_equal tokens("px-6 py-3.5 w-10 bg-gray-50 sticky top-0 z-20"), classes(doc.at_css("thead th:first-child"))
+    assert_equal tokens("px-6 py-3.5 w-10 text-left bg-gray-50 sticky top-0 z-20"), classes(doc.at_css("thead th:first-child"))
     # a keyboard-focused row (infotable--keyboard) tints its pinned cells too
     assert_equal "!bg-white group-hover:!bg-gray-50 group-focus-visible:!bg-indigo-50", doc.at_css("table")["data-pinned-cell-class"]
   end
