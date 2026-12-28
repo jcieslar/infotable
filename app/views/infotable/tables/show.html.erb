@@ -18,12 +18,12 @@
           <thead class="<%= theme[:thead] %>">
             <tr>
               <% if @table_class.row_detail? %>
-                <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
+                <th scope="col" class="<%= theme[:header_padding] %> w-10 text-left <%= theme[:th_bg] %> sticky top-0 z-20">
                   <span class="sr-only"><%= t('infotable.row_detail.column') %></span>
                 </th>
               <% end %>
               <% if @table_class.checkbox_enabled? %>
-                <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
+                <th scope="col" class="<%= theme[:header_padding] %> w-10 text-left <%= theme[:th_bg] %> sticky top-0 z-20">
                   <input type="checkbox"
                          aria-label="<%= t('infotable.batch.select_all') %>"
                          data-infotable--table-target="selectAll"
@@ -32,7 +32,7 @@
                 </th>
               <% end %>
               <% if @table_class.modal_editing? %>
-                <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
+                <th scope="col" class="<%= theme[:header_padding] %> w-10 text-left <%= theme[:th_bg] %> sticky top-0 z-20">
                   <span class="sr-only"><%= t('infotable.editing.column') %></span>
                 </th>
               <% end %>
