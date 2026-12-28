@@ -97,7 +97,7 @@ module Infotable
             ("enum columns (#{enums.join(', ')}) become badges with a select filter" if enums.any?),
             ("belongs_to #{belongs_to.join(', ')}: generated as `association: true` columns (the associated record's name, a select filter of the records the rows point at)" if belongs_to.any?),
             ("polymorphic belongs_to #{polymorphic.join(', ')}: generated as a commented hint" if polymorphic.any?),
-            "foreign keys and sensitive columns (password, token...) are left out"
+            "sensitive columns (password, token...) are left out"
           ].compact,
           questions: [
             { param: "only", ask: "Which columns?", choices: columns, default: "all of the choices" },
