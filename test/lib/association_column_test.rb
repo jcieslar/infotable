@@ -77,7 +77,10 @@ class AssociationColumnTest < ActiveSupport::TestCase
     end
 
     [ grouped, raw ].each do |table|
-      assert_equal %w[one two], titles(table, sort: "author:desc").first(2)
+      # Amy wrote two posts: a grouped query gets no primary-key tiebreaker, so their order is open
+      first, *rest = titles(table, sort: "author:desc")
+      assert_equal "one", first
+      assert_includes rest.first(2), "two"
       assert_equal %w[one], titles(table, search: "zed", filters: { author: { value: @zed.id.to_s } })
       assert_equal [ [ "Amy", @amy.id ], [ "Zed", @zed.id ] ], Infotable::Association.new(Post, column(table)).options(table.base_query)
     end
