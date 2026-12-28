@@ -28,30 +28,35 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 
 ## Quick Start
 
-```ruby
-# 1. Add to Gemfile
-gem 'infotable'
+1. Add the gem and run the installer:
 
-# 2. Install
-bundle install
-rails generate infotable:install
+   ```bash
+   bundle add infotable
+   bin/rails generate infotable:install
+   bin/rails tailwindcss:build   # with Tailwind from npm: yarn build:css
+   ```
 
-# 3. Create a table definition (app/infotable/users_table.rb)
-class UsersTable < Infotable::Base
-  query { User.all }
+2. Define a table in `app/infotable/users_table.rb`:
 
-  column :name, label: "Name", type: :string, sortable: true
-  column :email, label: "Email", type: :string, sortable: true
-  column :created_at, label: "Created", type: :datetime, sortable: true
+   ```ruby
+   class UsersTable < Infotable::Base
+     query { User.all }
 
-  per_page 25
-end
+     column :name, label: "Name", type: :string, sortable: true
+     column :email, label: "Email", type: :string, sortable: true
+     column :created_at, label: "Created", type: :datetime, sortable: true
 
-# 4. Use in your view
-<%= infotable :users_table %>
-```
+     per_page 25
+   end
+   ```
 
-That's it! You now have a fully functional datatable with sorting and pagination.
+3. Render it in a view:
+
+   ```erb
+   <%= infotable :users_table %>
+   ```
+
+The table sorts and pages on the server. The installer needs Tailwind CSS v4 in your app; see [Requirements](#requirements).
 
 ## Requirements
 
@@ -223,8 +228,9 @@ class Cms::UsersTable < Infotable::Base
   query { User.all }
   # ... columns
 end
+```
 
-# Use in views:
+```erb
 <%= infotable :cms_users_table %>
 ```
 
@@ -235,8 +241,9 @@ class Cms::Admins::UsersTable < Infotable::Base
   query { User.where(admin: true) }
   # ... columns
 end
+```
 
-# Use in views:
+```erb
 <%= infotable :cms_admins_users_table %>
 ```
 
@@ -1093,11 +1100,13 @@ Options: True, False, Any
 Control filter application behavior:
 
 ```ruby
-# Global (in initializer)
+# config/initializers/infotable.rb: every table
 config.autofilter = true  # Apply filters automatically (debounced)
 config.autofilter = false # Require "Apply Filters" button click
+```
 
-# Per-table (in view)
+```erb
+<%# One rendering of a table %>
 <%= infotable :users_table, autofilter: false %>
 ```
 
@@ -1107,13 +1116,13 @@ config.autofilter = false # Require "Apply Filters" button click
 
 ### Basic Usage
 
-```ruby
+```erb
 <%= infotable :users_table %>
 ```
 
 ### Available Options
 
-```ruby
+```erb
 <%= infotable :users_table,
     title: "Active Users",
     subtitle: "Currently logged in users",
