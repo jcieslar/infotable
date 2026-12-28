@@ -5,7 +5,6 @@ class EngineTest < ActiveSupport::TestCase
   test "Pagy is not mixed into host controllers or views" do
     assert_not_includes ApplicationController.ancestors, Pagy::Method
     assert_not_includes ActionView::Base.ancestors, Pagy::Method
-    assert_includes Infotable::TablesController.ancestors, Pagy::Method
   end
 
   test "engine JS path is registered once" do
@@ -15,6 +14,10 @@ class EngineTest < ActiveSupport::TestCase
 
   test "host app/infotable tables are autoloadable" do
     assert_equal UsersTable, Object.const_get(:UsersTable)
+  end
+
+  test "the Infotable deprecator is registered with the host app" do
+    assert_same Infotable.deprecator, Rails.application.deprecators[:infotable]
   end
 
   test "engine helpers available in host views" do

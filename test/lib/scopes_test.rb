@@ -51,8 +51,9 @@ class ScopesTest < ActiveSupport::TestCase
     assert_equal %i[all active], parent.scopes.map(&:name)
   end
 
-  test "counts are on unless scope_counts false or countless" do
+  test "counts are on for a table with scopes unless scope_counts false or countless" do
     assert build_table { scope :all }.scope_counts?
+    assert_not build_table.scope_counts?
     assert_not build_table { scope :all; scope_counts false }.scope_counts?
     assert_not build_table { scope :all; countless }.scope_counts?
   end

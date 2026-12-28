@@ -18,6 +18,7 @@ Modern, flexible datatable engine for Rails 8+ with Hotwire. Build beautiful, in
 - ⌨️ **Keyboard navigation** - Arrow keys between rows and editable cells, Enter opens a row, Space selects it, `/` searches; see [Keyboard navigation](#keyboard-navigation)
 - 🗂️ **Scope tabs** - `scope :active do |query| ... end` tabs above the rows, with counts; see [Scope tabs](#scope-tabs)
 - 🧮 **Footer totals** - `aggregate: :sum` (and `:avg`, `:min`, `:max`, `:count`) over every matching row, in one SQL query; see [Footer totals](#footer-totals)
+- 🧪 **Test helpers** - `run_infotable(UsersTable, search: "ann", as: user)` runs a table in your tests without a browser; see [Testing your tables](#testing-your-tables)
 - 🎯 **Advanced Features** - Infinite scroll, column pinning, drag-to-reorder, row links, and more
 
 ## Quick Start
@@ -165,7 +166,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
 | `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
-`turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
+`turbo_enabled` and `pagination_gem` do nothing and are deprecated: setting either prints a deprecation warning, and both go away in 2.0. Remove them from your initializer.
 
 ---
 
@@ -561,7 +562,7 @@ row_size :mid
 row_size :default
 ```
 
-**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim` (`slim_rows false` leaves the size to the theme)
+**Deprecated:** `slim_rows true` still maps to `row_size :slim` (`slim_rows false` leaves the size to the theme), but it prints a deprecation warning and goes away in 2.0. Use `row_size :slim`.
 
 **Visual comparison:**
 - **Slim**: Minimal padding, smaller text - ideal for dense data tables
@@ -1185,6 +1186,65 @@ Styling: the `editable_cell`, `cell_editor`, `editor_error`, `row_edit_button`, 
 
 ---
 
+## Testing your tables
+
+`Infotable::TestHelpers` runs a table in a test without a browser. It goes through the same code as the engine's endpoint: `authorize`, the `query`, the scope tab, filters, search, sort and the page.
+
+```ruby
+# test/test_helper.rb
+require "infotable/test_helpers"
+
+class ActiveSupport::TestCase
+  include Infotable::TestHelpers
+end
+
+# RSpec (spec/rails_helper.rb): config.include Infotable::TestHelpers
+```
+
+```ruby
+test "admins see active users by name" do
+  result = run_infotable(UsersTable,
+    search: "ann", filters: { status: "active" }, sort: { name: :asc },
+    scope: :active, page: 1, per_page: 25, as: users(:admin))
+
+  assert_equal [ users(:ann), users(:annabel) ], result.records
+  assert_equal "Active", result.cell(users(:ann), :status)
+  assert_infotable_excludes result, users(:ann_archived)
+end
+```
+
+The table is its class or its name as in the URL (`:users_table`, `:cms_admins_users_table`). The other keywords are the request's params, written as the table's URL has them:
+
+| Param | Example |
+|-------|---------|
+| `search:` | `"ann smith"` (every word must match a searchable column) |
+| `filters:` | `{ status: "active" }`, `{ status: { value: %w[active pending] } }`, `{ name: { op: "starts_with", value: "a" } }`, `{ age: { from: 18, to: 65 } }`, `{ age: { op: "gt", value: 40 } }`, `{ created_at: { from: "2026-01-01" } }` |
+| `sort:` | `{ name: :asc, age: :desc }` or `"name:asc,age:desc"` |
+| `scope:` | `:active` (an unknown name is the default tab) |
+| `page:`, `per_page:` | `2`, `50` (a page past the end gives the first page, as in the browser) |
+| anything else | a param your table's blocks read, e.g. `account_id: 7` for `controller.params[:account_id]` |
+
+The params are encoded as a query string and parsed back, so the table gets strings, as from a browser, and a filter shape the browser would not send is ignored in the test as it is in the app.
+
+`as:` is what the table's blocks get as `controller`. A user (or nil) is wrapped in an object with `current_user` (that user) and `params`. Anything that responds to `current_user` (your own stub, a controller) is passed as it is, so `controller.current_account` works when your stub has it. The table's `authorize` runs on it and raises `Infotable::TestHelpers::Forbidden` when it refuses; without `as:` it runs for a signed-out user.
+
+The result:
+
+| Method | Gives |
+|--------|-------|
+| `records`, `ids` | The page's rows and their primary keys, in the table's order |
+| `total` | Rows over every page (`nil` for a `countless` table) |
+| `page` | The page shown |
+| `cell(record, :name)` | The cell as text, after the column's formatter (`"$7,000.00"`, `"Active"`) |
+| `cell_html(record, :name)` | The cell's HTML |
+| `column_names` | The columns shown by default, in table order |
+| `footer` | The [footer totals](#footer-totals), `{ price: 19.99, ... }`; `nil` when the table shows no footer (no `aggregate:` columns or no rows) |
+| `scope_counts` | Rows per [scope tab](#scope-tabs) under the search and filters, `{ all: 120, active: 80 }`; `nil` when the tabs show no counts |
+
+`assert_infotable_includes(result, *records)` and `assert_infotable_excludes(result, *records)` check the page's rows (Minitest, and RSpec example groups from rspec-rails; in plain RSpec use `expect(result.records).to include(user)`).
+
+---
+
 ## MCP Server (AI assistants)
 
 The gem ships an [MCP](https://modelcontextprotocol.io) server, so an AI assistant (Claude Code, Cursor, ...) can create tables in your app: it reads your models, asks you how the table should look, generates `app/infotable/*_table.rb` and checks that it works. It talks to your app over stdio on your machine, no port is opened.
@@ -1218,7 +1278,7 @@ Then ask: *"create an InfoTable table for Order"*. Or use the `new_table` prompt
 |------|--------------|
 | `list_models` | Models with column types, enums and associations |
 | `list_tables` | Tables that already exist, with their settings (the house style) |
-| `describe_dsl` | Column options, types, filters, formatters, themes, editing options and settings of the installed version |
+| `describe_dsl` | Column options, types, filters, formatters, themes, editing options, settings and test helpers of the installed version |
 | `table_options` | Questions about a new table (columns, sort, per page, toolbar, selection, editable columns, authorization...) with defaults proposed from the model |
 | `generate_table` | Renders the table with the `infotable:table` generator. Only shows the code; `write: true` saves it, an existing file is replaced only with `overwrite: true` |
 | `validate_table` | Loads a table by name or from source and reports missing columns, a bad `default_sort`, a failing query or a missing `authorize`; `preview: 5` returns the first rows |
@@ -1286,7 +1346,7 @@ class OrdersTable < Infotable::Base
 
   column :order_number,
     formatter: ->(value, record) {
-      "<code class='font-mono'>#{value}</code>".html_safe
+      tag.code(value, class: "font-mono")
     }
 
   column :customer,
