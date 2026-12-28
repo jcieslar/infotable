@@ -1,7 +1,7 @@
 module Infotable
   module Generators
     # rails generate infotable:table User
-    # rails generate infotable:table Admin::Order --only=id,number,status --skip=notes
+    # rails generate infotable:table Admin::Order --only=id number status   (or --skip=notes)
     class TableGenerator < Rails::Generators::NamedBase
       source_root File.expand_path("templates", __dir__)
 

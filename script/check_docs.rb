@@ -26,27 +26,31 @@ module CheckDocs
 
   # Problems as "path:line: message", and how many blocks and links were checked
   def run
-    problems = []
     counts = Hash.new(0)
-    files.each do |path|
-      text = File.read(path)
-      blocks(text).each do |block|
-        next unless block.info.first == "ruby"
-        next counts[:fragments] += 1 if block.info.include?("fragment")
-
-        counts[:ruby] += 1
-        Prism.parse(block.code).errors.each do |error|
-          problems << "#{relative(path)}:#{block.line + error.location.start_line}: ruby block does not parse: #{error.message}"
-        end
-      end
-      links(text).each do |target, line|
-        counts[:links] += 1
-        message = broken_link(path, target)
-        problems << "#{relative(path)}:#{line}: #{message}" if message
-      end
-    end
+    problems = files.flat_map { check(_1, counts) }
     missing_locale_groups.each { problems << "#{I18N_DOC}: no mention of `#{_1}`, a group of texts in #{LOCALE}" }
     [ problems, counts ]
+  end
+
+  # The problems of one Markdown file: Ruby blocks that do not parse, links that lead nowhere
+  def check(path, counts = Hash.new(0))
+    text = File.read(path)
+    problems = []
+    blocks(text).each do |block|
+      next unless block.info.first == "ruby"
+      next counts[:fragments] += 1 if block.info.include?("fragment")
+
+      counts[:ruby] += 1
+      Prism.parse(block.code).errors.each do |error|
+        problems << "#{relative(path)}:#{block.line + error.location.start_line}: ruby block does not parse: #{error.message}"
+      end
+    end
+    links(text).each do |target, line|
+      counts[:links] += 1
+      message = broken_link(path, target)
+      problems << "#{relative(path)}:#{line}: #{message}" if message
+    end
+    problems
   end
 
   def missing_locale_groups
