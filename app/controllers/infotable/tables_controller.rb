@@ -158,7 +158,7 @@ module Infotable
       return if @query.model.connection.current_transaction.joinable?
 
       @pending_aggregates = @table_class.aggregate_values(@query, async: true) if @table_class.aggregate_columns.any?
-      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, @table_query.scope_count(_1, async: true) ] } if scope_counts?
+      @pending_counts = (@table_class.scopes - [ @scope ]).to_h { [ _1.name, @table_query.scope_count(_1, async: true) ] } if @table_class.scope_counts?
     end
 
     # Query params are user input: arrays/hashes ("sort_column[]=x") are treated as absent
@@ -180,7 +180,7 @@ module Infotable
     end
 
     def render_table_frame
-      @scope_counts = @table_query.scope_counts(@pagy.count, @pending_counts) if scope_counts?
+      @scope_counts = @table_query.scope_counts(@pagy.count, @pending_counts) if @table_class.scope_counts?
       render "infotable/tables/show"
     end
 
@@ -194,9 +194,6 @@ module Infotable
       end
     end
 
-    def scope_counts?
-      @table_class.scopes.any? && @table_class.scope_counts?
-    end
 
     # Extract raw cell value for CSV export (without formatting)
     def raw_cell_value(record, column)

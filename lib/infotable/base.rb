@@ -160,8 +160,9 @@ module Infotable
         @scope_counts_setting = enabled
       end
 
+      # The tabs show row counts: the table has scopes, and neither `scope_counts false` nor `countless`
       def scope_counts?
-        @scope_counts_setting != false && !countless?
+        scopes.any? && @scope_counts_setting != false && !countless?
       end
 
       # Row checkboxes without bulk actions (e.g. to read the selection from your own JS)
