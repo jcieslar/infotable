@@ -57,5 +57,5 @@ class Cms::Admins::UsersTable < Infotable::Base
   default_sort :name, :asc
 
   # Use slim rows for compact view
-  slim_rows true
+  row_size :slim
 end

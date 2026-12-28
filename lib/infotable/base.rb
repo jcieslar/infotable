@@ -160,8 +160,9 @@ module Infotable
         @scope_counts_setting = enabled
       end
 
+      # The tabs show row counts: the table has scopes, and neither `scope_counts false` nor `countless`
       def scope_counts?
-        @scope_counts_setting != false && !countless?
+        scopes.any? && @scope_counts_setting != false && !countless?
       end
 
       # Row checkboxes without bulk actions (e.g. to read the selection from your own JS)
@@ -506,15 +507,15 @@ module Infotable
         @row_size_settings[:size] || :default
       end
 
-      # Enable slim rows (compact padding) - DEPRECATED: Use row_size(:slim) instead
-      # @example
-      #   slim_rows true
+      # Deprecated: use `row_size :slim` (`slim_rows false` is the same as leaving row_size out)
       def slim_rows(enabled = true)
+        Infotable.deprecator.warn("slim_rows is deprecated and will be removed in Infotable 2.0. Use `row_size :slim` instead (for `slim_rows false`, leave row_size out).")
         @row_size_settings[:size] = enabled ? :slim : nil
       end
 
-      # Check if slim rows is enabled - DEPRECATED: Use row_size_value instead
+      # Deprecated: use `row_size_value == :slim`
       def slim_rows_enabled?
+        Infotable.deprecator.warn("slim_rows_enabled? is deprecated and will be removed in Infotable 2.0. Use `row_size_value == :slim` instead.")
         row_size_value == :slim
       end
 
