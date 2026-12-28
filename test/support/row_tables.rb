@@ -40,3 +40,16 @@ class AccountLiveTable < Infotable::Base
   live_updates { |controller| controller.params[:account].presence }
   column :name
 end
+
+# The row features on an association column, next to batch checkboxes whose action applies per row
+class AuthoredRowsTable < Infotable::Base
+  query { Post.where.not(status: "hidden") }
+  default_sort :title
+  live_updates
+  row_detail { |post| "/posts/#{post.id}" }
+  batch_actions do
+    action :publish, if: ->(post) { post.status == "draft" }, handler: ->(posts) { posts.update_all(status: "published") }
+  end
+  column :title
+  column :author, association: true, partial: "users/status_cell"
+end

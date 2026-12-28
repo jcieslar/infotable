@@ -13,7 +13,9 @@ class DetailedUsersTable < Infotable::Base
 
   row_detail { |user| main_app.details_user_path(user) }
   live_updates
-  checkbox_column
+  batch_actions do
+    action :activate, if: ->(user) { user.status != "active" }, handler: ->(users) { users.update_all(status: "active") && "Activated" }
+  end
   row_link ->(user) { "#user-#{user.id}" } # the chevron does not follow it
   per_page 10
   default_sort :name

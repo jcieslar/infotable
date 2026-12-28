@@ -37,6 +37,22 @@ class LiveUpdatesTest < ApplicationSystemTestCase
     page.execute_script("localStorage.clear()")
   end
 
+  test "a ticked row stays ticked when a broadcast re-renders it, and its batch actions follow the new row" do
+    open_page
+    checkbox = "##{TABLE}_content tr#user_#{@bob.id} input[data-infotable--table-target=rowCheckbox]"
+    find(checkbox).click
+    assert_selector "[data-infotable--table-target=batchCount]", text: "1 selected"
+    assert_button "Activate", disabled: false # Bob is pending
+
+    @bob.update!(name: "Bobby", status: "active")
+    Infotable.broadcast_row_update(DetailedUsersTable, @bob)
+
+    assert_selector "tr#user_#{@bob.id} td[data-column-name=name]", text: "Bobby"
+    assert find(checkbox).checked?
+    assert_selector "[data-infotable--table-target=batchCount]", text: "1 selected"
+    assert_button "Activate", disabled: true # its `if:` no longer applies to the re-rendered row
+  end
+
   test "a broadcast removal takes the row away, and a refresh reloads the rows" do
     open_page
 
