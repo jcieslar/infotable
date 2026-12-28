@@ -16,7 +16,4 @@ Infotable.configure do |config|
   # Filter drawer settings
   # config.drawer_position = :right  # :left or :right
   # config.drawer_width = "400px"
-
-  # Enable/disable Turbo
-  # config.turbo_enabled = true
 end

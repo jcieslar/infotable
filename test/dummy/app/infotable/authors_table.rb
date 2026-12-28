@@ -134,5 +134,5 @@ class AuthorsTable < Infotable::Base
   table_max_height "600px"
 
   # Slim rows - compact table with less padding
-  slim_rows true
+  row_size :slim
 end

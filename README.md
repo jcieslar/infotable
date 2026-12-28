@@ -165,7 +165,7 @@ default (`ActionController::Base`) applies no authentication at all.
 | `theme` | Symbol | `:default` | Theme of every table without its own `theme`: `:default`, `:compact`, `:comfortable` or one added with `config.register_theme` (see [Themes & styling](#themes--styling)) |
 | `theme_switcher` | Boolean | `false` | Give every table the [theme switcher](#letting-users-pick-a-theme) (a table can still say `theme_switcher false`) |
 
-`turbo_enabled` and `pagination_gem` are still accepted so old initializers keep loading, but they do nothing.
+`turbo_enabled` and `pagination_gem` do nothing and are deprecated: setting either prints a deprecation warning, and both go away in 2.0. Remove them from your initializer.
 
 ---
 
@@ -561,7 +561,7 @@ row_size :mid
 row_size :default
 ```
 
-**Backward compatibility:** The old `slim_rows true` method still works and maps to `row_size :slim` (`slim_rows false` leaves the size to the theme)
+**Deprecated:** `slim_rows true` still maps to `row_size :slim` (`slim_rows false` leaves the size to the theme), but it prints a deprecation warning and goes away in 2.0. Use `row_size :slim`.
 
 **Visual comparison:**
 - **Slim**: Minimal padding, smaller text - ideal for dense data tables
@@ -1286,7 +1286,7 @@ class OrdersTable < Infotable::Base
 
   column :order_number,
     formatter: ->(value, record) {
-      "<code class='font-mono'>#{value}</code>".html_safe
+      tag.code(value, class: "font-mono")
     }
 
   column :customer,
