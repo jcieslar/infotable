@@ -125,6 +125,12 @@ pl:
       failed: "Tego wiersza nie można teraz edytować."
       not_saved: "Nie udało się zapisać zmian."
 
+    row_detail:
+      column: "Szczegóły"
+      toggle: "Szczegóły wiersza"
+      loading: "Wczytywanie szczegółów..."
+      failed: "Nie udało się wczytać szczegółów."
+
     aggregates:
       sum: "Suma"
       avg: "Średnia"

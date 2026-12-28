@@ -125,6 +125,12 @@ de:
       failed: "Diese Zeile kann gerade nicht bearbeitet werden."
       not_saved: "Die Änderungen konnten nicht gespeichert werden."
 
+    row_detail:
+      column: "Details"
+      toggle: "Zeilendetails"
+      loading: "Details werden geladen..."
+      failed: "Die Details konnten nicht geladen werden."
+
     aggregates:
       sum: "Summe"
       avg: "Ø"

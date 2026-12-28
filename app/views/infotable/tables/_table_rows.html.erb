@@ -8,6 +8,8 @@
   clickable = table_class.row_clickable?
   checkbox_enabled = table_class.checkbox_enabled?
   select_row_label = t('infotable.batch.select_row')
+  row_detail = table_class.row_detail?
+  detail_label = t('infotable.row_detail.toggle') if row_detail
   edit_row_label = t('infotable.editing.edit_row')
   columns = table_class.columns
   cell_width_styles = columns.map { |column| infotable_cell_width_style(column, ellipsis: true) }
@@ -40,6 +42,17 @@
   %>
   <tr <%= tag.attributes(id: row_dom_id, data: row_data) %>
       class="<%= row_class %> <%= 'cursor-pointer' if clickable %> <%= table_class.row_classes_for(record) %>">
+    <% if row_detail %>
+      <td class="<%= checkbox_cell_class %>">
+        <% if (detail_url = table_class.row_detail_url(record, self)) %>
+          <%# The table controller opens the detail row below; aria-controls is set once it exists %>
+          <button type="button" aria-expanded="false" aria-label="<%= detail_label %>" data-detail-url="<%= detail_url %>"
+                  data-action="infotable--table#toggleDetail" class="inline-flex items-center justify-center <%= theme[:detail_toggle] %>">
+            <svg class="h-4 w-4 transition-transform [[aria-expanded=true]>&]:rotate-90" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        <% end %>
+      </td>
+    <% end %>
     <% if checkbox_enabled %>
       <td class="<%= checkbox_cell_class %>">
         <input type="checkbox"

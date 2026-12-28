@@ -17,6 +17,11 @@
       <table class="min-w-full <%= theme[:table] %>" data-pinned-cell-class="<%= theme[:pinned_cell] %>" data-row-focus-class="<%= theme[:row_focus] %>">
           <thead class="<%= theme[:thead] %>">
             <tr>
+              <% if @table_class.row_detail? %>
+                <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
+                  <span class="sr-only"><%= t('infotable.row_detail.column') %></span>
+                </th>
+              <% end %>
               <% if @table_class.checkbox_enabled? %>
                 <th scope="col" class="<%= theme[:header_padding] %> w-10 <%= theme[:th_bg] %> sticky top-0 z-20">
                   <input type="checkbox"
@@ -93,6 +98,19 @@
             <%= render "infotable/tables/table_footer", theme: theme %>
           <% end %>
         </table>
+
+      <%# row_detail: the row the table controller opens below a row (it sets the id, colspan and src) %>
+      <% if @table_class.row_detail? %>
+        <template data-infotable-detail-template>
+          <tr data-infotable-detail class="<%= theme[:detail_row] %>">
+            <td class="<%= theme[:detail_cell] %>">
+              <turbo-frame loading="lazy" target="_top" data-failed-text="<%= t('infotable.row_detail.failed') %>">
+                <p class="text-gray-500"><%= t('infotable.row_detail.loading') %></p>
+              </turbo-frame>
+            </td>
+          </tr>
+        </template>
+      <% end %>
 
       <%# Next page frame for infinite scroll - rendered after table %>
       <% if @infinite_scroll_enabled %>

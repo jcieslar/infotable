@@ -125,6 +125,12 @@ es:
       failed: "Esta fila no se puede editar ahora."
       not_saved: "No se pudieron guardar los cambios."
 
+    row_detail:
+      column: "Detalles"
+      toggle: "Detalles de la fila"
+      loading: "Cargando detalles..."
+      failed: "No se pudieron cargar los detalles."
+
     aggregates:
       sum: "Suma"
       avg: "Media"

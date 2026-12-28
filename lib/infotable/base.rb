@@ -84,7 +84,7 @@ module Infotable
         subclass.url_state_setting = parent.url_state_setting
         subclass.resizable_columns_setting = parent.resizable_columns_setting
         subclass.instance_variable_set(:@toolbar_setting, parent.instance_variable_get(:@toolbar_setting))
-        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
+        %i[@scope_list @default_scope_name @scope_counts_setting @theme_switcher_setting @row_detail_setting].each { subclass.instance_variable_set(_1, parent.instance_variable_get(_1)) }
         subclass.instance_variable_set(:@export_column_names, parent.instance_variable_get(:@export_column_names)&.dup)
         %i[pagination_settings sort_settings height_settings infinite_scroll_settings row_link_settings row_attr_settings
            row_size_settings theme_setting filters_button_settings display_settings
@@ -486,6 +486,28 @@ module Infotable
       # Rows react to clicks (row_link and/or row_click)
       def row_clickable?
         row_link_enabled? || row_click?
+      end
+
+      # Expandable rows: a toggle at the start of each row opens a full-width row below it, which
+      # loads the URL into a lazy turbo-frame. The block gets the record and runs in the view, so
+      # helpers work (`main_app.` for the app's routes); nil leaves that row without a toggle.
+      # @example
+      #   row_detail { |order| main_app.order_details_path(order) }
+      #   row_detail ->(order) { "/orders/#{order.id}/details" }
+      def row_detail(url = nil, &block)
+        url ||= block
+        raise ArgumentError, "row_detail takes a block (or a Proc) that returns a record's detail URL" unless url.respond_to?(:call)
+
+        @row_detail_setting = url
+      end
+
+      def row_detail?
+        @row_detail_setting ? true : false
+      end
+
+      # The detail URL of a record; the block runs in `view` when one is given
+      def row_detail_url(record, view = nil)
+        view ? view.instance_exec(record, &@row_detail_setting) : @row_detail_setting.call(record)
       end
 
       # Set row size (padding and text size); replaces those slots of the table's theme

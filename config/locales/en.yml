@@ -125,6 +125,12 @@ en:
       failed: "This row cannot be edited right now."
       not_saved: "The changes could not be saved."
 
+    row_detail:
+      column: "Details"
+      toggle: "Row details"
+      loading: "Loading details..."
+      failed: "The details could not be loaded."
+
     aggregates:
       sum: "Sum"
       avg: "Avg"

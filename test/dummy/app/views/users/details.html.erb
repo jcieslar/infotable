@@ -1,0 +1,7 @@
+<%# A row's detail (row_detail): the frame request renders without the layout %>
+<dl class="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4" data-user-details="<%= @user.id %>">
+  <div><dt class="text-xs text-gray-500">Name</dt><dd class="font-medium"><%= @user.name %></dd></div>
+  <div><dt class="text-xs text-gray-500">Company</dt><dd><%= @user.company.presence || "-" %></dd></div>
+  <div><dt class="text-xs text-gray-500">Salary</dt><dd><%= @user.salary ? number_to_currency(@user.salary) : "-" %></dd></div>
+  <div><dt class="text-xs text-gray-500">Joined</dt><dd><%= l(@user.created_at.to_date, format: :long) %></dd></div>
+</dl>

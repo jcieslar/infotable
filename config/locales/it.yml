@@ -125,6 +125,12 @@ it:
       failed: "Questa riga non può essere modificata ora."
       not_saved: "Impossibile salvare le modifiche."
 
+    row_detail:
+      column: "Dettagli"
+      toggle: "Dettagli della riga"
+      loading: "Caricamento dei dettagli..."
+      failed: "Impossibile caricare i dettagli."
+
     aggregates:
       sum: "Somma"
       avg: "Media"

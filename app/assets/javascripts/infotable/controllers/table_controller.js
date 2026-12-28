@@ -139,6 +139,93 @@ export default class extends Controller {
     const rows = records.flatMap(record => Array.from(record.addedNodes))
       .flatMap(node => node.nodeName === "TR" ? [node] : node.nodeName === "TFOOT" ? Array.from(node.rows) : [])
     if (rows.length > 0) this.applyColumnLayout(rows)
+    if (records.length > 0) this.syncDetailRows()
+  }
+
+  // ---- Expandable rows (row_detail) -------------------------------------------
+  // A row's toggle opens a detail row right below it: one cell across the visible columns with a
+  // lazy turbo-frame of the row's detail URL. Closing hides it (its content stays for the next open).
+
+  toggleDetail(event) {
+    const button = event.currentTarget
+    const row = button.closest("tr")
+    const open = button.getAttribute("aria-expanded") !== "true"
+    const detail = this.detailRowOf(row) || (open ? this.buildDetailRow(row, button) : null)
+    if (!detail) return
+
+    detail.hidden = !open
+    button.setAttribute("aria-expanded", String(open))
+    button.setAttribute("aria-controls", detail.id)
+  }
+
+  detailRowOf(row) {
+    const next = row.nextElementSibling
+    return next?.hasAttribute("data-infotable-detail") ? next : null
+  }
+
+  buildDetailRow(row, button) {
+    const table = row.closest("table")
+    const template = table?.parentElement.querySelector(":scope > template[data-infotable-detail-template]")
+    if (!template) return null
+
+    const detail = document.importNode(template.content.firstElementChild, true)
+    detail.id = `${this.nameValue}_${row.id || `row${(this.detailCount = (this.detailCount || 0) + 1)}`}_detail`
+    detail.dataset.detailFor = row.id
+    detail.cells[0].colSpan = this.visibleCellCount(row)
+
+    const frame = detail.querySelector("turbo-frame")
+    frame.id = `${detail.id}_frame`
+    // The frame sits inside the table's own frame: its load is not a table load
+    frame.addEventListener("turbo:frame-load", event => event.stopPropagation())
+    frame.addEventListener("turbo:frame-missing", event => this.detailFrameMissing(event))
+    frame.setAttribute("src", button.dataset.detailUrl)
+    row.after(detail)
+    return detail
+  }
+
+  // The detail URL answers with its own HTML, not a <turbo-frame> of this id: show its body (an
+  // error status shows the failed text instead)
+  async detailFrameMissing(event) {
+    const frame = event.currentTarget
+    if (event.target !== frame) return // a frame inside the detail
+
+    event.preventDefault()
+    const { response } = event.detail
+    if (!response.ok) {
+      const message = document.createElement("p")
+      message.setAttribute("role", "alert")
+      message.textContent = frame.dataset.failedText
+      frame.replaceChildren(message)
+      return
+    }
+    const body = new DOMParser().parseFromString(await response.text(), "text/html").body
+    frame.replaceChildren(...body.childNodes)
+  }
+
+  visibleCellCount(row) {
+    return Array.from(row.cells).filter(cell => cell.style.display !== "none").length
+  }
+
+  // Detail rows follow their row: a row replaced by a save or a live update keeps its open detail
+  // (and its toggle says so), a removed row takes its detail with it, and the detail spans the
+  // visible columns
+  syncDetailRows() {
+    const details = this.columnTable()?.querySelectorAll(":scope > tbody > tr[data-infotable-detail]") || []
+    details.forEach(detail => {
+      const row = detail.dataset.detailFor ? this.ownRow(detail.dataset.detailFor) : detail.previousElementSibling
+      if (!row) return detail.remove()
+
+      if (row.nextElementSibling !== detail) row.after(detail)
+      detail.cells[0].colSpan = this.visibleCellCount(row)
+      const toggle = row.querySelector(":scope > td > button[data-detail-url]")
+      toggle?.setAttribute("aria-expanded", String(!detail.hidden))
+      toggle?.setAttribute("aria-controls", detail.id)
+    })
+  }
+
+  // The table's own row with this dom id (another table on the page may show the same record)
+  ownRow(id) {
+    return this.columnTable()?.tBodies[0]?.querySelector(`:scope > tr.infotable-row[id="${CSS.escape(id)}"]`) || null
   }
 
   applyColumnLayout(rows) {
@@ -597,6 +684,7 @@ export default class extends Controller {
     this.applyColumnOrder(order)
     this.applyColumnVisibility()
     this.applyColumnPinning()
+    this.syncDetailRows()
   }
 
   // Apply column order: the given one, else the one in localStorage. With `onlyRows`, the header

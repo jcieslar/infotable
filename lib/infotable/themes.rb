@@ -29,6 +29,7 @@ module Infotable
       pagination pagination_text pagination_select page_link page_current page_nav page_nav_disabled
       editable_cell cell_editor editor_error row_edit_button
       dialog dialog_title form_label form_input button_primary
+      detail_toggle detail_row detail_cell
     ].freeze
 
     # `row_size` on a table replaces these slots of its theme
@@ -90,7 +91,10 @@ module Infotable
         dialog_title: "text-lg font-semibold text-gray-900",
         form_label: "text-sm font-medium text-gray-700",
         form_input: "mt-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 aria-[invalid=true]:border-red-500",
-        button_primary: "px-4 py-2 border border-indigo-600 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+        button_primary: "px-4 py-2 border border-indigo-600 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors",
+        detail_toggle: "rounded-md p-1 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 aria-expanded:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors",
+        detail_row: "bg-gray-50/70 border-t border-gray-100",
+        detail_cell: "px-6 py-4 text-sm text-gray-700"
       }),
 
       # Dense data grid: small text, tight cells, hairline rules, small uppercase header, no shadow
@@ -133,11 +137,15 @@ module Infotable
         dialog_title: "text-sm font-semibold text-gray-900",
         form_label: "text-xs font-medium text-gray-600",
         form_input: "mt-0.5 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs text-gray-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 aria-[invalid=true]:border-red-500",
-        button_primary: "px-2.5 py-1 border border-gray-800 rounded-md text-xs font-medium text-white bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-colors"
+        button_primary: "px-2.5 py-1 border border-gray-800 rounded-md text-xs font-medium text-white bg-gray-800 hover:bg-gray-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-colors",
+        detail_toggle: "rounded p-0.5 text-gray-400 hover:text-gray-900 hover:bg-gray-100 aria-expanded:text-gray-900 focus:outline-none focus:ring-1 focus:ring-indigo-500",
+        detail_row: "bg-gray-50 border-t border-gray-200",
+        detail_cell: "px-3 py-2 text-xs/4 text-gray-800"
       }),
 
       # Readability first: larger text and line height, roomy cells, zebra rows instead of rules,
-      # a white header with dark labels. The stripe uses :where() so a `row_class` background wins.
+      # a white header with dark labels. The stripe uses :where() so a `row_class` background wins, and
+      # counts table rows only (`of .infotable-row`), so an open `row_detail` row does not shift it.
       comfortable: Theme.new(name: :comfortable, classes: {
         container: "bg-white rounded-xl shadow-sm border border-gray-200",
         header_bar: "px-5 py-5 border-b border-gray-200 bg-white",
@@ -150,12 +158,12 @@ module Infotable
         th: "text-sm font-semibold text-gray-900",
         th_bg: "bg-white",
         header_padding: "px-5 py-4",
-        row: "[:where(&:nth-child(even))]:bg-gray-50 hover:bg-indigo-50 transition-colors duration-150 text-base/7",
+        row: "[:where(&:nth-child(even_of_.infotable-row))]:bg-gray-50 hover:bg-indigo-50 transition-colors duration-150 text-base/7",
         row_focus: "focus-visible:bg-indigo-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600",
         td: "text-gray-800",
         cell_padding: "px-5 py-4",
         text_size: "text-base/7",
-        pinned_cell: "!bg-white group-even:!bg-gray-50 group-hover:!bg-indigo-50 group-focus-visible:!bg-indigo-50",
+        pinned_cell: "!bg-white group-[:nth-child(even_of_.infotable-row)]:!bg-gray-50 group-hover:!bg-indigo-50 group-focus-visible:!bg-indigo-50",
         footer: "bg-white font-semibold text-gray-900 tabular-nums before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-gray-300",
         footer_label: "block text-xs/5 font-semibold uppercase tracking-wide text-gray-500",
         scope_bar: "gap-2 px-5 border-b border-gray-200 bg-white",
@@ -177,7 +185,10 @@ module Infotable
         dialog_title: "text-2xl font-semibold tracking-tight text-gray-900",
         form_label: "text-base font-medium text-gray-800",
         form_input: "mt-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 aria-[invalid=true]:border-red-500",
-        button_primary: "px-5 py-2.5 border border-indigo-600 rounded-lg text-base font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors"
+        button_primary: "px-5 py-2.5 border border-indigo-600 rounded-lg text-base font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition-colors",
+        detail_toggle: "rounded-lg p-1.5 text-gray-500 hover:text-indigo-700 hover:bg-indigo-50 aria-expanded:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors",
+        detail_row: "bg-indigo-50/40 border-y border-indigo-100",
+        detail_cell: "px-5 py-5 text-base/7 text-gray-800"
       })
     }.freeze
 

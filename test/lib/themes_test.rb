@@ -29,7 +29,7 @@ class ThemesTest < ActiveSupport::TestCase
       assert_equal 3, [ default[slot], compact[slot], comfortable[slot] ].uniq.size, "#{slot} should differ"
     end
     assert_match(/uppercase/, compact[:th])
-    assert_match(/nth-child\(even\)/, comfortable[:row], "comfortable has zebra rows")
+    assert_match(/nth-child\(even_of_.infotable-row\)/, comfortable[:row], "comfortable has zebra rows, counting table rows only")
   end
 
   test "no theme uses dark: classes (the table is always light)" do
