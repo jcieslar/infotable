@@ -359,6 +359,7 @@ module Infotable
 
         op = params[:op].to_s
         return t("infotable.filters.text_ops.#{op}") if %w[is_empty is_not_empty].include?(op)
+        return t("infotable.filters.date_presets.#{op}") if type == "date" && Infotable::DatePresets.names.include?(op)
 
         value = params[:value].is_a?(String) ? params[:value].strip : nil
         from = params[:from].is_a?(String) ? params[:from].strip : nil

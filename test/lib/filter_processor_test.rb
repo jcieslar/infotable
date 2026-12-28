@@ -316,3 +316,49 @@ class SelectNotInTest < ActiveSupport::TestCase
     assert_equal [ "Bob_100%", "Carol Jones" ], names("age" => { "op" => "not_in", "value" => [ "30", "abc" ] })
   end
 end
+
+class DatePresetFilterTest < ActiveSupport::TestCase
+  # 2024-06-01 01:30 in Tokyo is still 2024-05-31 in UTC: the presets must count days in Time.zone
+  NOW = Time.utc(2024, 5, 31, 16, 30)
+
+  setup do
+    @table = build_table { column :created_at, type: :datetime, filterable: true }
+    {
+      "today first instant" => Time.utc(2024, 5, 31, 15, 0),      # 06-01 00:00 JST
+      "yesterday last instant" => Time.utc(2024, 5, 31, 14, 59, 59), # 05-31 23:59:59 JST
+      "6 days ago" => Time.utc(2024, 5, 25, 15, 0),               # 05-26 00:00 JST
+      "7 days ago" => Time.utc(2024, 5, 25, 14, 59),              # 05-25 23:59 JST
+      "last year" => Time.utc(2023, 12, 31, 14, 59)               # 2023-12-31 23:59 JST
+    }.each_with_index { |(name, at), i| User.create!(name: name, email: "u#{i}@example.com", created_at: at) }
+  end
+
+  def names(preset, now: NOW)
+    travel_to(now) { Time.use_zone("Asia/Tokyo") { filter(@table, "created_at" => { "op" => preset }).order(:created_at).pluck(:name) } }
+  end
+
+  test "each preset covers whole days in Time.zone" do
+    assert_equal [ "today first instant" ], names("today")
+    assert_equal [ "yesterday last instant" ], names("yesterday")
+    assert_equal [ "6 days ago", "yesterday last instant", "today first instant" ], names("last_7_days")
+    assert_equal [ "7 days ago", "6 days ago", "yesterday last instant", "today first instant" ], names("last_30_days")
+    assert_equal [ "today first instant" ], names("this_month")
+    assert_equal [ "7 days ago", "6 days ago", "yesterday last instant" ], names("last_month")
+    assert_equal [ "7 days ago", "6 days ago", "yesterday last instant", "today first instant" ], names("this_year")
+  end
+
+  test "a preset is resolved when the request runs, so a saved link stays relative" do
+    assert_equal [ "today first instant" ], names("today")
+    assert_empty names("today", now: NOW + 1.day)
+    assert_equal [ "today first instant" ], names("yesterday", now: NOW + 1.day)
+  end
+
+  test "a preset on a date column compares days" do
+    table = build_table(Product) { column :manufactured_date, type: :date, filterable: true }
+    Product.create!(name: "made today", manufactured_date: Date.new(2024, 6, 1))
+    Product.create!(name: "made yesterday", manufactured_date: Date.new(2024, 5, 31))
+    made = ->(preset) { travel_to(NOW) { Time.use_zone("Asia/Tokyo") { filter(table, "manufactured_date" => { "op" => preset }).pluck(:name) } } }
+
+    assert_equal [ "made today" ], made.("today")
+    assert_equal [ "made yesterday" ], made.("yesterday")
+  end
+end

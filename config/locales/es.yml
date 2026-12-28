@@ -82,6 +82,15 @@ es:
         "on": "El"
         before: "Antes de"
         after: "Después de"
+      quick_picks: "Accesos rápidos"
+      date_presets:
+        today: "Hoy"
+        yesterday: "Ayer"
+        last_7_days: "Últimos 7 días"
+        last_30_days: "Últimos 30 días"
+        this_month: "Este mes"
+        last_month: "El mes pasado"
+        this_year: "Este año"
       select_ops:
         in: "Es"
         not_in: "No es"

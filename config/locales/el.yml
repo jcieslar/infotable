@@ -82,6 +82,15 @@ el:
         "on": "Στις"
         before: "Πριν από"
         after: "Μετά από"
+      quick_picks: "Γρήγορη επιλογή"
+      date_presets:
+        today: "Σήμερα"
+        yesterday: "Χθες"
+        last_7_days: "Τελευταίες 7 ημέρες"
+        last_30_days: "Τελευταίες 30 ημέρες"
+        this_month: "Αυτός ο μήνας"
+        last_month: "Προηγούμενος μήνας"
+        this_year: "Φέτος"
       select_ops:
         in: "Είναι"
         not_in: "Δεν είναι"

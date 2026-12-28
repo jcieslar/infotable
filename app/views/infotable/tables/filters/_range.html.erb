@@ -3,7 +3,9 @@
     The operator select picks the shape of the filter:
       ""            from/to inputs (either may stay blank)
       single ops    one :value input
-      empty ops     no input %>
+      empty ops     no input
+      date presets  no input (today, last_7_days... see Infotable::DatePresets); the quick pick
+                    buttons set the operator to one %>
 <%
   kind = kind.to_sym
   input_type = kind == :date ? "date" : "number"
@@ -25,6 +27,13 @@
       <% end %>
       <option value="is_empty"><%= t("infotable.filters.text_ops.is_empty") %></option>
       <option value="is_not_empty"><%= t("infotable.filters.text_ops.is_not_empty") %></option>
+      <% if kind == :date %>
+        <optgroup label="<%= t("infotable.filters.quick_picks") %>">
+          <% Infotable::DatePresets.names.each do |preset| %>
+            <option value="<%= preset %>"><%= t("infotable.filters.date_presets.#{preset}") %></option>
+          <% end %>
+        </optgroup>
+      <% end %>
     </select>
     <button type="button"
             class="shrink-0 text-gray-400 hover:text-gray-600 transition-colors"
@@ -37,6 +46,18 @@
       </svg>
     </button>
   </div>
+
+  <% if kind == :date %>
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="<%= t("infotable.filters.quick_picks") %>">
+      <% Infotable::DatePresets.names.each do |preset| %>
+        <button type="button"
+                data-range-preset="<%= preset %>"
+                data-action="click->infotable--drawer#pickDatePreset"
+                aria-pressed="false"
+                class="rounded-full px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-50 ring-1 ring-inset ring-gray-200 hover:bg-gray-100 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700 aria-pressed:ring-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"><%= t("infotable.filters.date_presets.#{preset}") %></button>
+      <% end %>
+    </div>
+  <% end %>
 
   <div class="grid grid-cols-2 gap-2" data-range-fields="range">
     <input type="<%= input_type %>"

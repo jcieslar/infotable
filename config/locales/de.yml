@@ -82,6 +82,15 @@ de:
         "on": "Am"
         before: "Vor"
         after: "Nach"
+      quick_picks: "Schnellauswahl"
+      date_presets:
+        today: "Heute"
+        yesterday: "Gestern"
+        last_7_days: "Letzte 7 Tage"
+        last_30_days: "Letzte 30 Tage"
+        this_month: "Dieser Monat"
+        last_month: "Letzter Monat"
+        this_year: "Dieses Jahr"
       select_ops:
         in: "Ist"
         not_in: "Ist nicht"

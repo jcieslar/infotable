@@ -227,7 +227,8 @@ module Infotable
     end
 
     # Date filter. Without :op it is a range (from/to). With :op (on before after between
-    # is_empty is_not_empty) it compares :value; `on` matches the whole day.
+    # is_empty is_not_empty) it compares :value; `on` matches the whole day. A preset op
+    # (Infotable::DatePresets: today, last_7_days...) is a range of days counted from today.
     def apply_date_filter(column, params)
       return query unless params.is_a?(Hash)
 
@@ -239,12 +240,15 @@ module Infotable
       case op
       when "is_empty"     then return query.public_send(filter_method, "#{column_ref} IS NULL")
       when "is_not_empty" then return query.public_send(filter_method, "#{column_ref} IS NOT NULL")
+      when *Infotable::DatePresets.names
+        days = Infotable::DatePresets.range(op)
+        return within_days(column_ref, filter_method, days.begin, days.end, datetime)
       when "on", "before", "after"
         day = parse_date(scalar(params[:value] || params["value"]))
         return query unless day
 
         return case op
-               when "on"     then query.public_send(filter_method, "#{column_ref} >= ? AND #{column_ref} <= ?", datetime ? day.beginning_of_day : day, datetime ? day.end_of_day : day)
+               when "on"     then within_days(column_ref, filter_method, day, day, datetime)
                when "before" then query.public_send(filter_method, "#{column_ref} < ?", datetime ? day.beginning_of_day : day)
                else               query.public_send(filter_method, "#{column_ref} > ?", datetime ? day.end_of_day : day)
                end
@@ -252,8 +256,14 @@ module Infotable
 
       from = parse_date(scalar(params[:from] || params["from"]))
       to = parse_date(scalar(params[:to] || params["to"]))
+      within_days(column_ref, filter_method, from, to, datetime)
+    end
+
+    # Rows dated from the day `from` to the day `to`, both included (either may be nil). On a datetime
+    # column the days start and end in Time.zone, not at UTC midnight.
+    def within_days(column_ref, filter_method, from, to, datetime)
+      from = from.beginning_of_day if from && datetime
       to = to.end_of_day if to && datetime
-      from = from.beginning_of_day if from && datetime # same zone as `to` (Time.zone), not UTC midnight
 
       result = query
       result = result.public_send(filter_method, "#{column_ref} >= ?", from) if from

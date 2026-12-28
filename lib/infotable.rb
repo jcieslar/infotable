@@ -9,6 +9,7 @@ module Infotable
   # Autoload core components
   autoload :Base, "infotable/base"
   autoload :Batches, "infotable/batches"
+  autoload :DatePresets, "infotable/date_presets"
   autoload :FilterProcessor, "infotable/filter_processor"
   autoload :BatchActions, "infotable/batch_actions"
   autoload :Editor, "infotable/editor"

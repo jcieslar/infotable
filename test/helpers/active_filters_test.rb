@@ -46,6 +46,13 @@ class ActiveFiltersTest < ActionView::TestCase
     assert_equal [ "2024-01-01 – 2024-02-01" ], texts({ "created_at" => { "from" => "2024-01-01", "to" => "2024-02-01" } })
   end
 
+  test "a date preset chip shows the preset's name" do
+    assert_equal [ "Last 7 days" ], texts({ "created_at" => { "op" => "last_7_days" } })
+    assert_equal [ "This month" ], texts({ "created_at" => { "op" => "this_month", "value" => "ignored" } })
+    I18n.with_locale(:pl) { assert_equal [ "Wczoraj" ], texts({ "created_at" => { "op" => "yesterday" } }) }
+    assert_empty texts({ "created_at" => { "op" => "next_decade" } })
+  end
+
   test "select values are listed, several joined" do
     assert_equal [ "active" ], texts({ "status" => { "value" => "active" } })
     assert_equal [ "active, pending" ], texts({ "status" => { "value" => [ "active", "", "pending" ] } })

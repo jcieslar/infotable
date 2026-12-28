@@ -82,6 +82,15 @@ it:
         "on": "Il"
         before: "Prima del"
         after: "Dopo il"
+      quick_picks: "Scelte rapide"
+      date_presets:
+        today: "Oggi"
+        yesterday: "Ieri"
+        last_7_days: "Ultimi 7 giorni"
+        last_30_days: "Ultimi 30 giorni"
+        this_month: "Questo mese"
+        last_month: "Il mese scorso"
+        this_year: "Quest'anno"
       select_ops:
         in: "È"
         not_in: "Non è"
