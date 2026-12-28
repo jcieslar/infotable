@@ -44,10 +44,10 @@ module Infotable
       end
     end
 
-    # No record is on the result's page
+    # No record is on the result's page (refute_: Minitest's own, which rspec-rails' adapter has too)
     def assert_infotable_excludes(result, *records)
       records.flatten.each do |record|
-        assert_not_includes result.records, record, "Expected #{result.table_class.name} not to list #{record.inspect}"
+        refute_includes result.records, record, "Expected #{result.table_class.name} not to list #{record.inspect}"
       end
     end
 
